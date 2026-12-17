@@ -9,11 +9,12 @@ import time
 from pathlib import Path
 from typing import Any, Protocol
 
-import psutil
 from pydantic import ValidationError
 
 from agent import __version__
+from agent.collectors.file import FileCollector
 from agent.collectors.network import NetworkCollector
+from agent.collectors.persistence import PersistenceCollector
 from agent.collectors.process import ProcessCollector
 from agent.config import AgentConfig, load_config
 from agent.event_log import EventLog
@@ -29,14 +30,9 @@ class Collector(Protocol):
 
 
 def collect(collector: Collector, host_id: str) -> list[Event]:
-    """Poll one collector. Its problems are logged and never stop the agent."""
-    try:
-        found = collector.poll()
-    except (psutil.Error, OSError) as error:
-        log.error("%s collector failed: %s", collector.event_type, error)
-        return []
+    """Poll one collector and wrap what it finds in events."""
     events = []
-    for data in found:
+    for data in collector.poll():
         try:
             events.append(new_event(collector.event_type, host_id, __version__, data))
         except ValidationError as error:
@@ -48,23 +44,46 @@ def collect(collector: Collector, host_id: str) -> list[Event]:
 
 def run(
     config: AgentConfig,
-    collectors: list[Collector],
+    jobs: list[tuple[Collector, float]],
     stop: threading.Event,
     duration: float | None = None,
 ) -> int:
-    """Poll until stopped or out of time. Returns the number of events written."""
+    """Run each (collector, seconds between polls) until stopped or out of time.
+
+    Every collector has its own thread, so a slow one cannot make another miss activity.
+    Returns the number of events written.
+    """
     event_log = EventLog(config.log_path)
+    written = [0] * len(jobs)
+
+    def work(index: int, collector: Collector, interval: float) -> None:
+        while True:
+            try:
+                events = collect(collector, config.host_id)
+                event_log.write(events)
+                written[index] += len(events)
+            except Exception:
+                # Whatever went wrong, keep monitoring: a dead thread would be a blind spot.
+                log.exception("%s collector failed", collector.event_type)
+            if stop.wait(interval):
+                return
+
+    threads = [
+        threading.Thread(target=work, args=(i, *job), name=job[0].event_type, daemon=True)
+        for i, job in enumerate(jobs)
+    ]
+    for thread in threads:
+        thread.start()
     deadline = None if duration is None else time.monotonic() + duration
-    written = 0
-    while True:
-        for collector in collectors:
-            events = collect(collector, config.host_id)
-            event_log.write(events)
-            written += len(events)
-        if deadline is not None and time.monotonic() >= deadline:
-            return written
-        if stop.wait(config.poll_interval):
-            return written
+    try:
+        # Short waits, because Windows cannot interrupt a long one with Ctrl+C.
+        while not stop.is_set() and (deadline is None or time.monotonic() < deadline):
+            stop.wait(0.2)
+    finally:
+        stop.set()
+        for thread in threads:
+            thread.join()
+    return sum(written)
 
 
 def is_limited_windows_user() -> bool:
@@ -88,13 +107,20 @@ def main(argv: list[str] | None = None) -> int:
         log.warning("not running as administrator: some process details will be null")
     log.info("monitoring %s, writing to %s", config.host_id, config.log_path.resolve())
     log.info("press Ctrl+C to stop")
+    files = FileCollector(config.watch_paths, ignore=[config.log_path])
+    jobs: list[tuple[Collector, float]] = [
+        (ProcessCollector(), config.poll_interval),
+        (NetworkCollector(), config.poll_interval),
+        (files, config.poll_interval),
+        (PersistenceCollector(), config.persistence_interval),
+    ]
     try:
-        written = run(
-            config, [ProcessCollector(), NetworkCollector()], threading.Event(), args.duration
-        )
+        written = run(config, jobs, threading.Event(), args.duration)
         log.info("stopped after writing %d events", written)
     except KeyboardInterrupt:
         log.info("stopped")
+    finally:
+        files.close()
     return 0
 
 

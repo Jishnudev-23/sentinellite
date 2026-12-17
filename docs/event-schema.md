@@ -66,7 +66,7 @@ example on this page, so change the two together.
 |---|---|---|---|
 | `path` | string | no | Full path |
 | `action` | string | no | `create`, `modify` or `delete` |
-| `sha256` | string | yes | Null if not hashed, locked or deleted |
+| `sha256` | string | yes | Executables and scripts only. Null if locked, over 256 MB or deleted |
 | `size` | integer | yes | Bytes |
 | `process_name` | string | yes | Usually null: watchdog does not report which process made the change |
 
@@ -104,7 +104,7 @@ example on this page, so change the two together.
   "event_type": "persistence",
   "data": {
     "mechanism": "run_key",
-    "location": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\SentinelTest",
+    "location": "HKU\\S-1-5-21-1-2-3-1001\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\SentinelTest",
     "value": "C:\\Windows\\System32\\notepad.exe",
     "process_name": null
   },

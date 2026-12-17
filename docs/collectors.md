@@ -1,7 +1,8 @@
 # Collectors
 
-Each collector compares a snapshot of the system with the previous one and reports what is
-new. The first snapshot is the baseline, so whatever was already running is not reported.
+The process, network and persistence collectors compare a snapshot of the system with the
+previous one and report what is new. The first snapshot is the baseline, so whatever already
+existed is not reported. The file collector is told about changes by Windows.
 Events go to `logs/events.jsonl`, one JSON document per line
 ([schema](event-schema.md)). The collectors only read; they never change the system.
 
@@ -33,16 +34,43 @@ Settings are optional, see [`config.example.toml`](../config.example.toml).
 - If a connection is already closing when first seen, Windows no longer knows its owner, so
   `pid` and `process_name` are `null`.
 
+## File
+
+- Watches Downloads, Temp and the Startup folders, including subfolders. Change this with
+  `watch_paths`.
+- One event is reported once a file has been quiet for 1 second (10 seconds at most), so the
+  hash is of the finished file.
+- Programs and scripts are hashed. They are recognised by extension, or by content if renamed.
+- A rename is reported as a `delete` and a `create`.
+- The agent ignores its own log, which would otherwise trigger events forever.
+
+## Persistence
+
+- Checks these every 10 seconds and reports entries that are new or now run something else:
+  - `run_key`: Run, RunOnce and Policies Run keys of the computer and of logged-in users
+  - `startup_folder`: files in the Startup folders
+  - `scheduled_task`: tasks from the Task Scheduler, including hidden ones
+- Run keys of users appear as `HKU\<user SID>\...`, which is the same place as that user's
+  `HKCU\...`.
+
 ## Known limits
 
-- **Short-lived activity can be missed.** Anything that starts and ends between two polls
-  (0.5 seconds by default) leaves no event.
+- **Short-lived activity can be missed.** A process or connection that starts and ends between
+  two polls (0.5 seconds) leaves no event, nor does an autostart entry that exists for less
+  than 10 seconds.
+- **Changes made while the agent is off are not reported.** They become part of the baseline.
+- **The process behind a file or autostart change is unknown**, so `process_name` is `null`.
+- **Without administrator rights**, other users' Run keys, Startup folders and some scheduled
+  tasks are not visible.
+- **Very large bursts of file changes can lose events**, because the Windows buffer is limited.
+- **A shortcut in a Startup folder is reported, but not where it points.**
+- **Linux:** cron and systemd are not monitored yet.
 - **UDP is not seen on Windows**, because the system lists no remote address for it.
 - **Direction is not recorded.** Incoming and outgoing connections look the same.
 - **The log grows without limit.** Delete it between lab sessions.
 - **Command lines are stored as they are**, including any secrets typed in them.
 
-## Manual check (Phase 2)
+## Manual check: processes and network
 
 1. In an administrator PowerShell, start the agent and leave it running.
 2. In a second PowerShell, run `cmd.exe`, then inside it `notepad.exe`, then `exit`.
@@ -66,3 +94,42 @@ Expect `cmd.exe` with parent `powershell.exe`, `notepad.exe` with a `ppid` and p
 `powershell.exe` connected to `127.0.0.1` port 5555. On Windows 10 the parent of Notepad is
 `cmd.exe`. On Windows 11 Notepad is a Store app, so there may be more than one Notepad event
 and the last one may have a different parent.
+
+## Manual check: files and persistence
+
+1. Start the agent and wait 5 seconds.
+2. In a second PowerShell, create harmless test items:
+
+   ```powershell
+   New-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name SentinelTest -Value 'notepad.exe'
+   ```
+
+   ```powershell
+   'harmless test' | Out-File "$env:TEMP\sentinel-test.exe"
+   ```
+
+   ```powershell
+   schtasks /create /tn SentinelTest /tr notepad.exe /sc once /st 23:59 /f
+   ```
+
+3. Wait 15 seconds, then stop the agent with Ctrl+C and list the events:
+
+   ```powershell
+   Get-Content logs\events.jsonl | ConvertFrom-Json | Where-Object event_type -in 'file','persistence' | ForEach-Object data | Where-Object { "$($_.path)$($_.location)" -match 'sentinel' } | Format-List
+   ```
+
+4. Remove the test items:
+
+   ```powershell
+   Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name SentinelTest
+   ```
+
+   ```powershell
+   Remove-Item "$env:TEMP\sentinel-test.exe"
+   ```
+
+   ```powershell
+   schtasks /delete /tn SentinelTest /f
+   ```
+
+Expect one `run_key`, one `scheduled_task`, and one file `create` event with a SHA-256.

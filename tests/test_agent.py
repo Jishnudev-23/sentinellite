@@ -46,7 +46,7 @@ def read_log(config):
 def test_events_are_written_as_json_lines_and_appended(config):
     for _ in range(2):
         collector = FakeCollector([NETWORK_DATA, NETWORK_DATA])
-        assert agent_main.run(config, [collector], threading.Event(), duration=0) == 2
+        assert agent_main.run(config, [(collector, 0.1)], threading.Event(), duration=0) == 2
     events = read_log(config)
     assert len(events) == 4
     assert {e.host_id for e in events} == {"lab"}
@@ -55,12 +55,38 @@ def test_events_are_written_as_json_lines_and_appended(config):
 def test_failing_collector_does_not_stop_the_others(config):
     broken = FakeCollector(psutil.AccessDenied(1), OSError("boom"))
     working = FakeCollector([NETWORK_DATA])
-    assert agent_main.run(config, [broken, working], threading.Event(), duration=0) == 1
+    jobs = [(broken, 0.1), (working, 0.1)]
+    assert agent_main.run(config, jobs, threading.Event(), duration=0) == 1
+
+
+def test_collector_recovers_after_an_unexpected_error(config):
+    collector = FakeCollector(RuntimeError("bug"), [NETWORK_DATA])
+    assert agent_main.run(config, [(collector, 0.01)], threading.Event(), duration=0.3) == 1
+
+
+def test_slow_collector_does_not_hold_up_the_others(config):
+    release = threading.Event()
+    slow = FakeCollector()
+    slow.poll = lambda: release.wait(5) and []
+    quick = FakeCollector([], [], [NETWORK_DATA])
+    quick_poll = quick.poll
+
+    def poll():
+        found = quick_poll()
+        if found:
+            release.set()  # only now may the slow one finish
+        return found
+
+    quick.poll = poll
+    jobs = [(slow, 0.01), (quick, 0.01)]
+    assert agent_main.run(config, jobs, threading.Event(), duration=0.5) == 1
+    assert release.is_set()
 
 
 def test_invalid_event_is_dropped_without_logging_its_values(config, caplog):
     bad = {**NETWORK_DATA, "protocol": "hunter2"}
-    agent_main.run(config, [FakeCollector([bad, NETWORK_DATA])], threading.Event(), duration=0)
+    collector = FakeCollector([bad, NETWORK_DATA])
+    agent_main.run(config, [(collector, 0.1)], threading.Event(), duration=0)
     assert len(read_log(config)) == 1
     assert "data.protocol" in caplog.text
     assert "hunter2" not in caplog.text
@@ -69,7 +95,7 @@ def test_invalid_event_is_dropped_without_logging_its_values(config, caplog):
 def test_stop_ends_the_loop(config):
     stop = threading.Event()
     stop.set()
-    assert agent_main.run(config, [FakeCollector()], stop) == 0
+    assert agent_main.run(config, [(FakeCollector(), 0.1)], stop) == 0
 
 
 def test_bad_config_exits_with_an_error(tmp_path):

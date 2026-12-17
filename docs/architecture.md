@@ -10,8 +10,9 @@
 
 ## Agent flow
 
-`agent/main.py` polls each collector in turn, wraps what it finds in a validated event and
-appends it to the local log (`agent/event_log.py`). A collector that fails, or an event that
+`agent/main.py` runs each collector in its own thread, so that a slow one cannot make another
+miss activity. It wraps what they find in validated events and
+appends them to the local log (`agent/event_log.py`). A collector that fails, or an event that
 does not fit the schema, is logged and skipped so that the others keep working.
 
 ## Decisions

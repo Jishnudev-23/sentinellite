@@ -3,6 +3,7 @@
 These report only processes and sockets created here, not the rest of the computer.
 """
 
+import hashlib
 import os
 import socket
 import subprocess
@@ -13,6 +14,8 @@ from types import SimpleNamespace
 import psutil
 import pytest
 
+from agent.collectors.autostart import autostart_sources
+from agent.collectors.file import FileCollector
 from agent.collectors.network import NetworkCollector
 from agent.collectors.process import ProcessCollector
 from agent.collectors.process_list import list_processes
@@ -80,3 +83,41 @@ def test_real_connection():
     new_event("network", "lab", "0.1.0", data)
     assert data["process_name"] == psutil.Process().name()
     assert (data["remote_addr"], data["protocol"]) == ("127.0.0.1", "tcp")
+
+
+def wait_for(poll, wanted, seconds=15):
+    """Poll until an event satisfies `wanted`."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        for data in poll():
+            if wanted(data):
+                return data
+        time.sleep(0.1)
+    raise AssertionError("no matching event")
+
+
+def test_real_file_changes(tmp_path):
+    collector = FileCollector([tmp_path])
+    try:
+        path = (tmp_path / "sub").resolve() / "dropped.exe"
+        path.parent.mkdir()
+        time.sleep(0.5)
+        path.write_bytes(b"not really a program")
+        data = wait_for(collector.poll, lambda d: d["path"] == str(path))
+        new_event("file", "lab", "0.1.0", data)
+        assert (data["action"], data["size"]) == ("create", 20)
+        assert data["sha256"] == hashlib.sha256(b"not really a program").hexdigest()
+
+        path.unlink()
+        data = wait_for(collector.poll, lambda d: d["path"] == str(path))
+        assert data["action"] == "delete"
+    finally:
+        collector.close()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
+def test_real_autostart_sources_are_readable():
+    for mechanism, read in autostart_sources().items():
+        for location, value in list(read().items())[:20]:
+            data = {"mechanism": mechanism, "location": location, "value": value}
+            new_event("persistence", "lab", "0.1.0", {**data, "process_name": None})

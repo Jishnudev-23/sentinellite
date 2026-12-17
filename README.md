@@ -4,7 +4,8 @@ A small endpoint detection and response (EDR) system for learning: an agent, a s
 scores events, and a dashboard. **Run attack
 simulations and response actions only in an isolated lab VM you own.**
 
-**Status:** Phase 2 of 8. The agent records new processes and network connections to a local file.
+**Status:** Phase 3 of 8. The agent records new processes, network connections, file changes and
+autostart entries to a local file.
 There is no server, detection or dashboard yet.
 
 ## Setup (Windows, Python 3.11 or newer)

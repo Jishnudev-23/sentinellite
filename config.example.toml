@@ -10,3 +10,10 @@ log_path = "logs/events.jsonl"
 
 # Seconds between checks. Lower catches shorter-lived processes but uses more CPU.
 poll_interval = 0.5
+
+# Seconds between checks of Run keys, Startup folders and scheduled tasks. Slower to read.
+persistence_interval = 10
+
+# Folders to watch, including their subfolders. Use single quotes around Windows paths.
+# Default: Downloads, Temp and the Startup folders.
+# watch_paths = ['C:\Users\student\Downloads', 'C:\Users\student\AppData\Local\Temp']
