@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from common.schema import AgentVersion, HostId, parse_event
+from server.api.alerts import AlertOut
 from server.api.deps import Body, Database, SignedHost, require_enroll_key
 from server.models import Alert, Host, StoredEvent
 
@@ -116,12 +117,13 @@ def ingest(request: Request, body: Body, host: SignedHost, session: Database) ->
         for event in new
     ]
     session.add_all(rows)
+    alerts = []
     for row in rows:
         for rule in request.app.state.detector.check(
             host.host_id, row.event_type, row.timestamp, row.data
         ):
             log.info("alert %s on %s: %s", rule.id, host.host_id, rule.title)
-            session.add(
+            alerts.append(
                 Alert(
                     created_at=now,
                     host_id=host.host_id,
@@ -132,6 +134,7 @@ def ingest(request: Request, body: Body, host: SignedHost, session: Database) ->
                     techniques=rule.techniques,
                 )
             )
+    session.add_all(alerts)
     host.last_seen = now
     if new:
         host.agent_version = new[-1].agent_version
@@ -142,4 +145,7 @@ def ingest(request: Request, body: Body, host: SignedHost, session: Database) ->
         session.commit()
     except IntegrityError as error:  # the same batch arrived twice at once
         raise HTTPException(503, "busy, try again") from error
+    for alert in alerts:  # only now that they are safely stored
+        message = AlertOut.model_validate(alert).model_dump(mode="json")
+        request.app.state.broadcaster.publish({"type": "alert", "alert": message})
     return IngestResponse(accepted=len(new), duplicates=duplicates, rejected=rejected)

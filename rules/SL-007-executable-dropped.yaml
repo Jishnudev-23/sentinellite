@@ -13,5 +13,8 @@ detection:
     path|contains: ['\AppData\', '\Downloads\', '\Windows\Temp\']
   program:
     path|endswith: [.exe, .scr, .com, .pif, .cpl, .msi, .ps1, .bat, .cmd, .vbs, .vbe, .js, .jse, .wsf, .hta]
-  condition: created and place and program
+  powershell_self_test:
+    # PowerShell writes and deletes a small file like this every time it starts.
+    path|contains: '\AppData\Local\Temp\__PSScriptPolicyTest_'
+  condition: created and place and program and not powershell_self_test
 false_positives: Every installer and updater. Useful together with other alerts.

@@ -12,8 +12,9 @@ ADMIN_KEY = "test-admin-key-" + "0" * 32
 
 
 @pytest.fixture
-def app():
-    app = create_app(Settings(enroll_key=ENROLL_KEY, admin_key=ADMIN_KEY, database_url="sqlite://"))
+def app(tmp_path):
+    url = f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
+    app = create_app(Settings(enroll_key=ENROLL_KEY, admin_key=ADMIN_KEY, database_url=url))
     yield app
     app.state.engine.dispose()
 

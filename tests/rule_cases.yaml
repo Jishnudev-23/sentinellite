@@ -58,6 +58,7 @@ SL-007:
     - {action: create, path: 'C:\Users\student\Downloads\photo.jpg'}
     - {action: delete, path: 'C:\Users\student\Downloads\a.exe'}
     - {action: create, path: 'C:\Program Files\App\a.exe'}
+    - {action: create, path: 'C:\Users\student\AppData\Local\Temp\__PSScriptPolicyTest_abc.def.ps1'}
 
 SL-008:
   match:

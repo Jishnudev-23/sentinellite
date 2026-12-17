@@ -3,30 +3,68 @@
 import argparse
 import logging
 import sys
+from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from server import __version__
-from server.api import admin, agents, alerts
+from server.api import admin, agents, alerts, dashboard
 from server.config import Settings, load_settings
 from server.db import open_database
 from server.engine.detector import Detector
 from server.engine.rules import RuleError, load_rules
+from server.live import Broadcaster
+from server.sessions import Sessions
 
 # Longer than the agent's heartbeat, so that it can keep using one connection.
 KEEP_ALIVE_SECONDS = 75
+
+DASHBOARD = Path(__file__).parent.parent / "dashboard"
+DASHBOARD_HEADERS = {
+    # Event text comes from attackers. Even if some of it got into the page as HTML, the
+    # browser would run no script that is not one of our own files.
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
+    "img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; "
+    "frame-ancestors 'none'",
+    "Cache-Control": "no-cache",
+}
 
 
 def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(title="SentinelLite", version=__version__)
     app.state.settings = settings
     app.state.detector = Detector(load_rules(settings.rules_dir))
+    app.state.broadcaster = Broadcaster()
+    app.state.sessions = Sessions()
     app.state.engine = open_database(settings.database_url)
     app.include_router(agents.router)
     app.include_router(admin.router)
     app.include_router(alerts.router)
+    app.include_router(dashboard.router)
+    app.include_router(dashboard.protected)
+    app.mount("/dashboard", StaticFiles(directory=DASHBOARD, html=True))
+
+    @app.middleware("http")
+    async def add_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path.startswith("/dashboard"):
+            response.headers.update(DASHBOARD_HEADERS)
+        else:
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
+    @app.get("/", include_in_schema=False)
+    def home() -> RedirectResponse:
+        return RedirectResponse("/dashboard/")
 
     @app.get("/health")
     def health() -> dict[str, str]:

@@ -5,7 +5,7 @@ import time
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Cookie, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from common.signing import (
@@ -18,6 +18,7 @@ from common.signing import (
     verify,
 )
 from server.models import Host
+from server.sessions import COOKIE
 
 MAX_BODY_BYTES = 4 * 1024 * 1024
 
@@ -54,9 +55,18 @@ def require_enroll_key(
         raise HTTPException(401, "wrong enrollment key")
 
 
-def require_admin(request: Request, key: Annotated[str, Header(alias=ADMIN_HEADER)] = "") -> None:
-    if not _same(key, request.app.state.settings.admin_key):
-        raise HTTPException(401, "wrong API key")
+def is_admin_key(request: Request, key: str) -> bool:
+    return _same(key, request.app.state.settings.admin_key)
+
+
+def require_admin(
+    request: Request,
+    key: Annotated[str, Header(alias=ADMIN_HEADER)] = "",
+    session: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+) -> None:
+    """Accept the admin key, or the cookie of somebody who logged in with it."""
+    if not is_admin_key(request, key) and not request.app.state.sessions.is_valid(session):
+        raise HTTPException(401, "log in or send the API key")
 
 
 def signed_host(

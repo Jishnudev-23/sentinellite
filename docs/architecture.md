@@ -25,6 +25,11 @@ While storing events, the server passes each one to `server/engine/detector.py`,
 rules from `server/engine/rules.py` that match. Alerts are saved together with the events, so
 neither can exist without the other. See [detection rules](rules.md).
 
+## Dashboard
+
+The server serves the files in `dashboard/`. `server/live.py` passes each stored alert to open pages,
+and `server/engine/tree.py` rebuilds process trees. See [dashboard](dashboard.md).
+
 ## Decisions
 
 - **Polling with psutil, not hooks or Sysmon.** It needs no driver or extra install. The cost
@@ -40,6 +45,8 @@ neither can exist without the other. See [detection rules](rules.md).
 - **Own small rule language instead of full Sigma.** It covers what the 20 rules need, checks every
   field name when loading, and leaves out regular expressions, which attackers could abuse to
   stall the server. Importing Sigma rules is a stretch goal.
+- **Plain JavaScript instead of React.** Three pages do not need a framework, and there is no build
+  step, Node.js or extra set of dependencies to keep safe.
 - **Dependencies are added in the phase that needs them**, pinned in
   `requirements-agent.txt` and `requirements-server.txt`.
   Test and lint tools are in `requirements-dev.txt`.

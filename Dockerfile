@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements-server.txt
 COPY common/ common/
 COPY server/ server/
 COPY rules/ rules/
+COPY dashboard/ dashboard/
 
 # Run without root rights. Only the data folder is writable.
 RUN useradd --system --uid 10001 sentinel && install -d -o sentinel /data

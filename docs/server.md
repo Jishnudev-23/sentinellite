@@ -43,6 +43,10 @@ The server refuses to start if its two keys are missing or shorter than 32 chara
 | `GET /events` | `X-Api-Key` | Newest first. Optional `host_id`, `event_type`, `limit`, `before_id` |
 | `GET /alerts` | `X-Api-Key` | Newest first, with the event. Optional `host_id`, `severity`, `rule_id`, `limit`, `before_id` |
 | `GET /rules` | `X-Api-Key` | The loaded detection rules |
+| `GET /alerts/{id}`, `GET /alerts/{id}/tree` | `X-Api-Key` | One alert, and the process tree around it |
+| `GET /alerts-by-severity`, `GET /techniques` | `X-Api-Key` | Numbers of alerts |
+| `POST /login`, `POST /logout` | Admin key | Gives or ends a [dashboard](dashboard.md) cookie, accepted in place of `X-Api-Key` |
+| `WebSocket /live` | Cookie | New alerts as they happen |
 | `DELETE /hosts/{host_id}/key` | `X-Api-Key` | Revoke a host's key so that it can enroll again |
 | `GET /health` | None | Is the server running? |
 

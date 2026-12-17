@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SentinelLite</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main id="login" class="login" hidden>
+    <form id="login-form">
+      <h1>SentinelLite</h1>
+      <label for="key">Admin key</label>
+      <input id="key" type="password" autocomplete="current-password" required>
+      <p id="login-error" class="error" role="alert"></p>
+      <button type="submit">Log in</button>
+      <p class="hint">This is <code>SENTINEL_ADMIN_KEY</code> from the server's settings.</p>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <header>
+      <span class="brand">SentinelLite</span>
+      <nav aria-label="Pages">
+        <a href="#/alerts" data-page="alerts">Alerts</a>
+        <a href="#/hosts" data-page="hosts">Hosts</a>
+        <a href="#/techniques" data-page="techniques">ATT&amp;CK</a>
+      </nav>
+      <span id="connection" class="connection" role="status"></span>
+      <button id="logout" type="button" class="quiet">Log out</button>
+    </header>
+    <p id="problem" class="problem" role="alert" hidden></p>
+    <p id="announcer" class="visually-hidden" aria-live="polite"></p>
+
+    <main id="page-alerts" hidden>
+      <div class="filters">
+        <div id="severities" class="chips" role="group" aria-label="Severity"></div>
+        <label>Host <select id="host-filter"><option value="">All hosts</option></select></label>
+      </div>
+      <div id="alerts-layout" class="alerts-layout">
+        <section aria-label="Alert list" class="panel">
+          <table class="alerts">
+            <thead>
+              <tr><th>Time</th><th>Severity</th><th>Alert</th><th>Host</th></tr>
+            </thead>
+            <tbody id="alert-rows"></tbody>
+          </table>
+          <p id="no-alerts" class="empty" hidden></p>
+          <button id="older" type="button" class="quiet" hidden>Show older alerts</button>
+        </section>
+        <section id="detail" class="panel detail" aria-label="Alert details" hidden></section>
+      </div>
+    </main>
+
+    <main id="page-hosts" hidden>
+      <h1>Hosts</h1>
+      <div class="panel">
+        <table>
+          <thead>
+            <tr><th>Status</th><th>Host</th><th>Last seen</th><th>Agent</th><th>Enrolled</th></tr>
+          </thead>
+          <tbody id="host-rows"></tbody>
+        </table>
+        <p id="no-hosts" class="empty" hidden>No host has enrolled yet. Start an agent with
+          <code>server_url</code> set to this server.</p>
+      </div>
+    </main>
+
+    <main id="page-techniques" hidden>
+      <h1>ATT&amp;CK techniques</h1>
+      <p class="hint">Techniques covered by the rules, shaded by how many alerts each has raised.</p>
+      <ul id="legend" class="legend" aria-label="Number of alerts"></ul>
+      <div id="heatmap" class="heatmap"></div>
+    </main>
+  </div>
+</body>
+</html>

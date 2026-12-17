@@ -1,6 +1,6 @@
 """Routes used by people and the dashboard: /hosts and /events."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,17 +10,19 @@ from sqlalchemy import select
 from server.api.deps import Database, require_admin
 from server.models import Host, StoredEvent
 
+# The agent reports at least every 30 seconds, so this allows for two lost reports.
+ONLINE_FOR = timedelta(seconds=100)
+
 router = APIRouter(dependencies=[Depends(require_admin)])
 
 
 class HostOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     # The signing key is left out on purpose.
     host_id: str
     agent_version: str
     enrolled_at: datetime
     last_seen: datetime
+    online: bool
 
 
 class EventOut(BaseModel):
@@ -39,7 +41,18 @@ class EventOut(BaseModel):
 @router.get("/hosts")
 def list_hosts(session: Database) -> list[HostOut]:
     hosts = session.scalars(select(Host).order_by(Host.host_id))
-    return [HostOut.model_validate(host) for host in hosts]
+    now = datetime.now(UTC)
+    return [
+        HostOut(
+            host_id=host.host_id,
+            agent_version=host.agent_version,
+            enrolled_at=host.enrolled_at,
+            last_seen=host.last_seen,
+            # Decided here, because the viewer's clock may be wrong.
+            online=host.key is not None and now - host.last_seen < ONLINE_FOR,
+        )
+        for host in hosts
+    ]
 
 
 @router.delete("/hosts/{host_id}/key", status_code=204)

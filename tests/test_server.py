@@ -2,6 +2,7 @@
 
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from conftest import ADMIN_KEY, ENROLL_KEY, make_event
@@ -16,6 +17,7 @@ from common.signing import (
 )
 from server.api import deps
 from server.config import load_settings
+from server.db import open_database
 from server.main import main
 
 
@@ -277,3 +279,22 @@ def test_server_refuses_to_start_with_a_broken_rule(monkeypatch, caplog, tmp_pat
     monkeypatch.setenv("SENTINEL_RULES_DIR", str(tmp_path))
     assert main([]) == 2
     assert "bad.yaml" in caplog.text
+
+
+def test_many_requests_at_once_do_not_disturb_each_other(client, admin, host_key):
+    path = "C:\\Users\\a\\Downloads\\a{}.exe"
+    post(client, host_key, [make_event(path=path.format("first"))])
+
+    def work(number):
+        if number % 5 == 0:
+            return post(client, host_key, [make_event(path=path.format(number))]).status_code
+        return admin.get("/alerts/1/tree" if number % 2 else "/alerts/1").status_code
+
+    with ThreadPoolExecutor(16) as pool:
+        assert set(pool.map(work, range(200))) == {200}
+    assert len(admin.get("/alerts?limit=500").json()) == 41
+
+
+def test_in_memory_database_is_refused():
+    with pytest.raises(ValueError, match="in-memory"):
+        open_database("sqlite://")

@@ -42,15 +42,16 @@ from whom, and where it falls short. Controls marked with a phase are **planned,
 | T2 | Events changed in transit (tampering) | A3 | HMAC verification | Built |
 | T3 | Old payloads replayed (tampering) | A3 | Signed timestamp window, unique `event_id` | Built |
 | T4 | Malformed or oversized events (tampering, denial of service) | A1, A3 | Strict schema with field length limits | Built, with a body size limit |
-| T5 | Script injection through file names or command lines (elevation) | A1 | Escape all event text in the dashboard | Phase 6 |
+| T5 | Script injection through file names or command lines (elevation) | A1 | Event text is added only as text, strict content security policy | Built |
 | T6 | Evidence altered or denied (repudiation) | A2 | Hashes, append-only evidence log on the server | Phase 7 |
 | T7 | Secrets exposed in command lines (disclosure) | A3 | Isolated network, synthetic lab data only, no redaction | Accepted risk |
 | T8 | Server flooded (denial of service) | A1, A3 | Batching and size limits, rate limiting | Limits built; rate limiting in Phase 7 |
-| T9 | Agent stopped or modified (denial of service) | A2 | Last-seen status, self-integrity check | Phases 6 and 7 |
+| T9 | Agent stopped or modified (denial of service) | A2 | Last-seen status, self-integrity check | Last-seen built; self-check in Phase 7 |
 | T10 | Response actions abused or misfired (elevation) | A1, A3 | `dry_run` by default, authenticated commands | Phase 7 |
 | T11 | Keys leaked through the repository (disclosure) | Anyone | Keys from environment or ignored config files | Built |
 | T12 | Event text crafted to stall rule matching (denial of service) | A1 | No regular expressions in rules, field length limits | Built |
 | T13 | Rules avoided by renaming or disguising commands | A1 | Several rules per attack stage, anomaly model | Accepted risk; model in Phase 7 |
+| T14 | Another website uses a logged-in dashboard (spoofing) | Anyone | SameSite cookie, origin check on the live feed, no framing | Built |
 
 ## Known limits
 

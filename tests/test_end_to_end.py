@@ -80,6 +80,7 @@ def test_agent_event_reaches_server_and_raises_alert(server, tmp_path):
         env={**os.environ, "SENTINEL_ENROLL_KEY": enroll_key},
     )
     try:
+        assert "app.js" in httpx.get(f"{url}/dashboard/").text
         with httpx.Client(base_url=url, headers={ADMIN_HEADER: admin_key}) as api:
             wait_until(lambda: host_id in [h["host_id"] for h in api.get("/hosts").json()])
             time.sleep(1)

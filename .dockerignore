@@ -4,4 +4,5 @@
 !common/**
 !server/**
 !rules/**
+!dashboard/**
 **/__pycache__
