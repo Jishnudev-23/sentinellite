@@ -1,7 +1,7 @@
 """Routes only the dashboard needs: login, live alerts, process trees and techniques."""
 
 import asyncio
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
@@ -10,6 +10,7 @@ from fastapi import (
     Cookie,
     Depends,
     HTTPException,
+    Query,
     Request,
     Response,
     WebSocket,
@@ -169,8 +170,15 @@ def list_techniques(request: Request, session: Database) -> dict[str, Any]:
 
 
 @protected.get("/alerts-by-severity")
-def count_alerts(session: Database, host_id: str | None = None) -> dict[str, int]:
+def count_alerts(
+    session: Database,
+    host_id: str | None = None,
+    hours: Annotated[int | None, Query(ge=1, le=8760)] = None,
+) -> dict[str, int]:
+    """Numbers of alerts, optionally only those of the last hours."""
     query = select(Alert.severity, func.count()).group_by(Alert.severity)
     if host_id is not None:
         query = query.where(Alert.host_id == host_id)
+    if hours is not None:
+        query = query.where(Alert.created_at >= datetime.now(UTC) - timedelta(hours=hours))
     return dict(session.execute(query).all())

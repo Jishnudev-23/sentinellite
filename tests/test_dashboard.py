@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from conftest import ADMIN_KEY
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnect
 from test_rules import data_for
 from test_server import enroll, host_key, post  # noqa: F401 - host_key is a fixture
@@ -16,6 +17,7 @@ from common.schema import new_event
 from server.engine.attack import TACTICS, TECHNIQUES
 from server.engine.tree import Start, build_tree
 from server.live import MAX_WAITING, Broadcaster
+from server.models import Alert
 from server.sessions import COOKIE, LIFETIME_SECONDS, Sessions
 
 DASHBOARD = Path(__file__).parent.parent / "dashboard"
@@ -235,6 +237,16 @@ def test_alerts_are_counted(client, browser, host_key):  # noqa: F811
     assert browser.get("/alerts-by-severity?host_id=other").json() == {}
 
 
+def test_recent_alerts_are_counted_apart(app, client, browser, host_key):  # noqa: F811
+    post(client, host_key, [dropped("a.exe"), dropped("b.exe")])
+    with Session(app.state.engine) as session:
+        session.get(Alert, 1).created_at = datetime.now(UTC) - timedelta(hours=25)
+        session.commit()
+    assert browser.get("/alerts-by-severity?hours=24").json() == {"low": 1}
+    assert browser.get("/alerts-by-severity").json() == {"low": 2}
+    assert browser.get("/alerts-by-severity?hours=0").status_code == 422
+
+
 @pytest.mark.parametrize(
     "path", ["/alerts/1", "/alerts/1/tree", "/techniques", "/alerts-by-severity"]
 )
@@ -252,7 +264,7 @@ def test_dashboard_is_served_with_a_strict_content_policy(client):
     policy = page.headers["content-security-policy"]
     assert "script-src 'self'" in policy
     assert "unsafe" not in policy
-    for name in ("app.js", "style.css", "icon.svg"):
+    for name in ("app.js", "theme.js", "style.css", "icon.svg", "icons.svg"):
         assert client.get(f"/dashboard/{name}").status_code == 200
 
 

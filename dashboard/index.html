@@ -6,71 +6,68 @@
   <title>SentinelLite</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <main id="login" class="login" hidden>
     <form id="login-form">
-      <h1>SentinelLite</h1>
+      <img src="icon.svg" alt="" width="56" height="56">
+      <h1>Welcome to SentinelLite</h1>
+      <p class="hint">Log in to see what is happening on your computers.</p>
       <label for="key">Admin key</label>
       <input id="key" type="password" autocomplete="current-password" required>
       <p id="login-error" class="error" role="alert"></p>
-      <button type="submit">Log in</button>
-      <p class="hint">This is <code>SENTINEL_ADMIN_KEY</code> from the server's settings.</p>
+      <button type="submit" class="primary">Log in</button>
+      <p class="hint">The key is on the server, in the file <code>.env</code>, after
+        <code>SENTINEL_ADMIN_KEY=</code>.</p>
     </form>
   </main>
 
   <div id="app" hidden>
     <header>
-      <span class="brand">SentinelLite</span>
+      <a class="brand" href="#/alerts"><img src="icon.svg" alt="" width="28" height="28">SentinelLite</a>
       <nav aria-label="Pages">
-        <a href="#/alerts" data-page="alerts">Alerts</a>
-        <a href="#/hosts" data-page="hosts">Hosts</a>
-        <a href="#/techniques" data-page="techniques">ATT&amp;CK</a>
+        <a href="#/alerts" data-page="alerts"><svg class="icon" aria-hidden="true"><use href="icons.svg#bell"/></svg>Alerts</a>
+        <a href="#/hosts" data-page="hosts"><svg class="icon" aria-hidden="true"><use href="icons.svg#computer"/></svg>Computers</a>
+        <a href="#/techniques" data-page="techniques"><svg class="icon" aria-hidden="true"><use href="icons.svg#target"/></svg>Coverage</a>
       </nav>
       <span id="connection" class="connection" role="status"></span>
-      <button id="logout" type="button" class="quiet">Log out</button>
+      <button id="theme" type="button" class="round" aria-label="Switch between light and dark"></button>
+      <button id="logout" type="button">Log out</button>
     </header>
     <p id="problem" class="problem" role="alert" hidden></p>
     <p id="announcer" class="visually-hidden" aria-live="polite"></p>
 
     <main id="page-alerts" hidden>
-      <div class="filters">
-        <div id="severities" class="chips" role="group" aria-label="Severity"></div>
-        <label>Host <select id="host-filter"><option value="">All hosts</option></select></label>
-      </div>
+      <h1 class="visually-hidden">Alerts</h1>
+      <div id="banner" class="banner"></div>
+      <div id="severities" class="cards" role="group" aria-label="Show alerts by severity"></div>
       <div id="alerts-layout" class="alerts-layout">
-        <section aria-label="Alert list" class="panel">
-          <table class="alerts">
-            <thead>
-              <tr><th>Time</th><th>Severity</th><th>Alert</th><th>Host</th></tr>
-            </thead>
-            <tbody id="alert-rows"></tbody>
-          </table>
-          <p id="no-alerts" class="empty" hidden></p>
-          <button id="older" type="button" class="quiet" hidden>Show older alerts</button>
+        <section aria-label="Alert list">
+          <div class="list-head">
+            <h2 id="list-title"></h2>
+            <label>Computer <select id="host-filter"><option value="">All</option></select></label>
+          </div>
+          <ul id="alert-rows" class="alerts"></ul>
+          <div id="no-alerts" class="empty" hidden></div>
+          <button id="older" type="button" hidden>Show older alerts</button>
         </section>
-        <section id="detail" class="panel detail" aria-label="Alert details" hidden></section>
+        <section id="detail" class="detail" aria-label="Alert details" hidden></section>
       </div>
     </main>
 
     <main id="page-hosts" hidden>
-      <h1>Hosts</h1>
-      <div class="panel">
-        <table>
-          <thead>
-            <tr><th>Status</th><th>Host</th><th>Last seen</th><th>Agent</th><th>Enrolled</th></tr>
-          </thead>
-          <tbody id="host-rows"></tbody>
-        </table>
-        <p id="no-hosts" class="empty" hidden>No host has enrolled yet. Start an agent with
-          <code>server_url</code> set to this server.</p>
-      </div>
+      <h1>Computers</h1>
+      <p class="hint">Every computer with an agent. An online one has reported in the last 100 seconds.</p>
+      <ul id="host-rows" class="hosts"></ul>
+      <div id="no-hosts" class="empty" hidden></div>
     </main>
 
     <main id="page-techniques" hidden>
-      <h1>ATT&amp;CK techniques</h1>
-      <p class="hint">Techniques covered by the rules, shaded by how many alerts each has raised.</p>
+      <h1>Coverage</h1>
+      <p class="hint">The attack techniques that SentinelLite looks for, grouped by what an attacker
+        wants to achieve. Stronger color means more alerts. Names and numbers come from MITRE ATT&amp;CK.</p>
       <ul id="legend" class="legend" aria-label="Number of alerts"></ul>
       <div id="heatmap" class="heatmap"></div>
     </main>
