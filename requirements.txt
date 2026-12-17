@@ -1,1 +1,2 @@
 pydantic==2.14.4
+psutil==7.2.2

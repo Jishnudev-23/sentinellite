@@ -8,8 +8,16 @@
 | `rules/` | YAML detection rules | Phase 5 |
 | `dashboard/` | Alerts, hosts and process tree | Phase 6 |
 
+## Agent flow
+
+`agent/main.py` polls each collector in turn, wraps what it finds in a validated event and
+appends it to the local log (`agent/event_log.py`). A collector that fails, or an event that
+does not fit the schema, is logged and skipped so that the others keep working.
+
 ## Decisions
 
+- **Polling with psutil, not hooks or Sysmon.** It needs no driver or extra install. The cost
+  is missing very short-lived processes; Sysmon ingestion is a stretch goal.
 - **`common/` is an addition to the layout in PLAN.md.** Agent and server must agree on the
   schema, and one shared module is safer than two copies.
 - **Pydantic validates events.** FastAPI depends on it already, so the server gains no

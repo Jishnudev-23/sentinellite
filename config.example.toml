@@ -1,0 +1,12 @@
+# Copy to config.local.toml (ignored by git) and run:
+#   python -m agent.main --config config.local.toml
+# Every setting is optional.
+
+# Name of this computer in events. Default: the computer name.
+# host_id = "lab-win11"
+
+# Where events are written, one JSON document per line.
+log_path = "logs/events.jsonl"
+
+# Seconds between checks. Lower catches shorter-lived processes but uses more CPU.
+poll_interval = 0.5

@@ -3,7 +3,8 @@
 A small endpoint detection and response (EDR) system for learning: an agent, a server that
 scores events, and a dashboard. **Run it only in an isolated lab VM you own.**
 
-**Status:** Phase 1 of 8 (foundation). The event schema exists; nothing is monitored yet.
+**Status:** Phase 2 of 8. The agent records new processes and network connections to a local file.
+There is no server, detection or dashboard yet.
 
 ## Setup (Windows, Python 3.11 or newer)
 
@@ -11,6 +12,17 @@ scores events, and a dashboard. **Run it only in an isolated lab VM you own.**
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
 ```
+
+## Run the agent (lab VM only)
+
+In an administrator PowerShell:
+
+```powershell
+.\.venv\Scripts\python -m agent.main
+```
+
+Events appear in `logs/events.jsonl`. See [collectors](docs/collectors.md) for settings,
+limits and a manual check.
 
 ## Checks
 
@@ -26,5 +38,6 @@ CI runs the same checks on Windows and Linux once the repository is on GitHub.
 
 - [Build plan](PLAN.md)
 - [Architecture](docs/architecture.md)
+- [Collectors](docs/collectors.md)
 - [Event schema](docs/event-schema.md)
 - [Threat model](docs/threat-model.md)
