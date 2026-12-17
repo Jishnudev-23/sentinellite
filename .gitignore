@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and local config: never commit these
+.env
+.env.*
+!.env.example
+config.local.*
+*.key
+*.pem
+
+# Runtime data
+*.db
+*.sqlite3
+*.jsonl
+logs/
+quarantine/
+evidence/
+
+# Dashboard
+node_modules/
+dist/

@@ -1,0 +1,73 @@
+# Threat Model
+
+SentinelLite is a learning project for one isolated lab. This page states what it protects,
+from whom, and where it falls short. Controls marked with a phase are **planned, not built**.
+
+## System and trust boundaries
+
+```
+ Lab VM (untrusted once attacked)        |   Server host (trusted)
+                                         |
+ collectors -> local JSONL -> transport ===> /ingest -> database -> detection engine
+                                 ^       |                              |
+ response (dry_run) <------------+       |                       dashboard (browser)
+```
+
+1. **Endpoint to server:** everything the agent sends is untrusted input.
+2. **Server to dashboard:** event text is attacker-controlled and must be escaped.
+3. **Server to agent:** response commands are powerful, so the agent must authenticate them.
+
+## Assets
+
+| Asset | Why it matters |
+|---|---|
+| Event and evidence integrity | Detection and forensics depend on it |
+| API and HMAC keys | Let a holder forge events from a host |
+| Response actions | Could kill processes or cut a host off the network |
+| Event contents | Command lines and paths can hold personal data or secrets |
+| Agent availability | No agent, no visibility |
+
+## Attackers considered
+
+- **A1, user-level malware on the endpoint.** The main case SentinelLite should detect.
+- **A2, administrator-level attacker on the endpoint.** Can stop or alter a user-mode agent.
+  Detecting the silence is the goal, not preventing it.
+- **A3, attacker on the lab network.** Can read, change, replay or flood traffic.
+
+## Threats and mitigations
+
+| # | Threat (STRIDE) | Attacker | Mitigation | Status |
+|---|---|---|---|---|
+| T1 | Forged host or events (spoofing) | A1, A3 | API key enrollment, HMAC per payload | Phase 4 |
+| T2 | Events changed in transit (tampering) | A3 | HMAC verification | Phase 4 |
+| T3 | Old payloads replayed (tampering) | A3 | Signed timestamp window, unique `event_id` | Phase 4 |
+| T4 | Malformed or oversized events (tampering, denial of service) | A1, A3 | Strict schema with field length limits | Schema built in Phase 1; server enforcement and body size limit in Phase 4 |
+| T5 | Script injection through file names or command lines (elevation) | A1 | Escape all event text in the dashboard | Phase 6 |
+| T6 | Evidence altered or denied (repudiation) | A2 | Hashes, append-only evidence log on the server | Phase 7 |
+| T7 | Secrets exposed in command lines (disclosure) | A3 | Isolated network, synthetic lab data only, no redaction | Accepted risk |
+| T8 | Server flooded (denial of service) | A1, A3 | Rate limiting, batching | Phases 4 and 7 |
+| T9 | Agent stopped or modified (denial of service) | A2 | Last-seen status, self-integrity check | Phases 6 and 7 |
+| T10 | Response actions abused or misfired (elevation) | A1, A3 | `dry_run` by default, authenticated commands | Phase 7 |
+| T11 | Keys leaked through the repository (disclosure) | Anyone | Keys from environment or ignored config files | `.gitignore` built in Phase 1 |
+
+## Known limits
+
+- **Polling misses short-lived processes** that start and exit between polls. Sysmon
+  ingestion (a stretch goal) would reduce this.
+- **No kernel component.** An administrator or rootkit can hide from or stop the agent.
+- **HMAC gives integrity, not secrecy.** Traffic is readable on the network unless TLS is
+  added. This is acceptable only on an isolated lab network.
+- **Keys on a compromised endpoint are compromised.** An attacker there can sign false
+  events for that host. Per-host keys keep this from affecting other hosts.
+- **The anomaly model can be poisoned** if its baseline is recorded on an infected machine.
+
+## Out of scope
+
+Kernel-level tampering, physical access, a compromised server host, supply chain attacks on
+dependencies (versions are pinned, nothing more), and production use.
+
+## Safety rules for the lab
+
+- Run the agent and all attack simulations only in a VM with a snapshot, on a host-only network.
+- Response actions stay in `dry_run` unless explicitly enabled in config.
+- Use synthetic accounts and files, never real credentials.
