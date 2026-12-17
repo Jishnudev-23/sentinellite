@@ -1,0 +1,22 @@
+id: SL-005
+title: PowerShell downloads from the internet
+description: A command line that fetches code is a common first stage of an attack.
+techniques: [T1059.001, T1105]
+severity: medium
+event_type: process
+detection:
+  powershell:
+    name: [powershell.exe, pwsh.exe]
+  download:
+    cmdline|contains:
+      - downloadstring
+      - downloadfile
+      - downloaddata
+      - net.webclient
+      - start-bitstransfer
+      - invoke-webrequest
+      - invoke-restmethod
+      - 'iwr '
+      - 'irm '
+  condition: powershell and download
+false_positives: Installing software with a documented one-line command, and developer scripts.

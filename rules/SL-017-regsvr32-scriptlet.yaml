@@ -1,0 +1,12 @@
+id: SL-017
+title: Regsvr32 loads a script
+description: Regsvr32 registers libraries, but can also load and run a script, even from the web.
+techniques: [T1218.010]
+severity: high
+event_type: process
+detection:
+  selection:
+    name: regsvr32.exe
+    cmdline|contains: [scrobj.dll, 'http://', 'https://']
+  condition: selection
+false_positives: Very rare.

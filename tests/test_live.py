@@ -83,6 +83,7 @@ def test_real_connection():
     new_event("network", "lab", "0.1.0", data)
     assert data["process_name"] == psutil.Process().name()
     assert (data["remote_addr"], data["protocol"]) == ("127.0.0.1", "tcp")
+    assert data["direction"] == "outbound"
 
 
 def wait_for(poll, wanted, seconds=15):

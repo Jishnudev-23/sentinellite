@@ -1,1 +1,1 @@
-"""Detection engine: rule matcher and anomaly model (Phases 5 and 7)."""
+"""Detection engine: rule matcher, and the anomaly model in Phase 7."""

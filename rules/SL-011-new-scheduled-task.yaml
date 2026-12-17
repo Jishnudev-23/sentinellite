@@ -1,0 +1,11 @@
+id: SL-011
+title: New or changed scheduled task
+description: Scheduled tasks can run a program again and again, also with system rights.
+techniques: [T1053.005]
+severity: low
+event_type: persistence
+detection:
+  selection:
+    mechanism: scheduled_task
+  condition: selection
+false_positives: Windows and many updaters create and change tasks.

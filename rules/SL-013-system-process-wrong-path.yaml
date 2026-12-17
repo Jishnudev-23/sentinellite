@@ -1,0 +1,29 @@
+id: SL-013
+title: System process name in the wrong folder
+description: >
+  Malware copies the names of Windows processes to look harmless. The real ones run only from
+  the Windows folders.
+techniques: [T1036.005]
+severity: high
+event_type: process
+detection:
+  system_name:
+    name:
+      - svchost.exe
+      - lsass.exe
+      - csrss.exe
+      - smss.exe
+      - wininit.exe
+      - winlogon.exe
+      - services.exe
+      - spoolsv.exe
+      - taskhostw.exe
+      - dllhost.exe
+      - explorer.exe
+    exe_path|exists: true
+  system_folder:
+    exe_path|startswith: ['C:\Windows\System32\', 'C:\Windows\SysWOW64\', 'C:\Windows\WinSxS\', '\SystemRoot\System32\']
+  real_explorer:
+    exe_path: 'C:\Windows\explorer.exe'
+  condition: system_name and not (system_folder or real_explorer)
+false_positives: Windows installed on a drive other than C.

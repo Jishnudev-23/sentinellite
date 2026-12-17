@@ -19,6 +19,7 @@ def connection(pid=10, lport=5000, remote=("10.0.0.2", 443), kind=socket.SOCK_ST
         type=kind,
         laddr=addr("10.0.0.1", lport),
         raddr=addr(*remote) if remote else (),
+        status=psutil.CONN_ESTABLISHED if remote else psutil.CONN_LISTEN,
     )
 
 
@@ -51,6 +52,7 @@ def test_new_connection_is_reported_once_with_its_process(connections, collector
         "remote_addr": "10.0.0.2",
         "remote_port": 443,
         "protocol": "tcp",
+        "direction": "outbound",
     }
     new_event("network", "lab", "0.1.0", data)
     assert collector.poll() == []
@@ -59,6 +61,13 @@ def test_new_connection_is_reported_once_with_its_process(connections, collector
 def test_listening_sockets_are_ignored(connections, collector):
     connections.append(connection(remote=None))
     assert collector.poll() == []
+
+
+def test_connection_to_a_listening_port_is_inbound(connections, collector):
+    connections.append(connection(lport=8000, remote=None))
+    connections.append(connection(lport=8000, remote=("10.0.0.9", 50000)))
+    connections.append(connection(lport=50001, remote=("10.0.0.9", 8000)))
+    assert [d["direction"] for d in collector.poll()] == ["inbound", "outbound"]
 
 
 def test_closing_connection_is_not_reported_again(connections, collector):

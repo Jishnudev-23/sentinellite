@@ -1,0 +1,19 @@
+id: SL-019
+title: Many files changed in a short time
+description: >
+  Ransomware changes or replaces every file it finds. Only folders that the agent watches are
+  covered. Temp is left out because it is always busy.
+techniques: [T1486]
+severity: critical
+event_type: file
+detection:
+  changed:
+    action: [modify, delete]
+  temp:
+    path|contains: ['\AppData\Local\Temp\', '\Windows\Temp\']
+  condition: changed and not temp
+threshold:
+  count: 50
+  seconds: 60
+  field: path
+false_positives: Deleting or editing many files at once, or unpacking over existing files.

@@ -1,0 +1,13 @@
+id: SL-006
+title: PowerShell with a hidden window
+description: Hiding the window keeps the user from noticing that a script is running.
+techniques: [T1564.003, T1059.001]
+severity: medium
+event_type: process
+detection:
+  powershell:
+    name: [powershell.exe, pwsh.exe]
+  hidden:
+    cmdline|contains: [' -w hidden', ' -wi hidden', ' -win hidden', ' -windowstyle hidden', ' -w 1 ', ' -windowstyle 1 ']
+  condition: powershell and hidden
+false_positives: Scheduled maintenance scripts and software updaters.

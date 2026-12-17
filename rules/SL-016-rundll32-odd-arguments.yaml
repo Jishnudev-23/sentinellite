@@ -1,0 +1,12 @@
+id: SL-016
+title: Rundll32 with unusual arguments
+description: Rundll32 runs code from a library. Scripts, web addresses and user folders are suspicious.
+techniques: [T1218.011]
+severity: high
+event_type: process
+detection:
+  selection:
+    name: rundll32.exe
+    cmdline|contains: ['javascript:', 'vbscript:', 'http://', 'https://', '\AppData\Local\Temp\', '\Downloads\', '\Users\Public\', '\ProgramData\Temp\']
+  condition: selection
+false_positives: Some installers run a library from Temp.

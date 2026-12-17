@@ -1,0 +1,12 @@
+id: SL-015
+title: Mshta runs remote or inline script
+description: Mshta is a signed Windows program that runs scripts, so it can slip past some defences.
+techniques: [T1218.005]
+severity: high
+event_type: process
+detection:
+  selection:
+    name: mshta.exe
+    cmdline|contains: ['http://', 'https://', 'javascript:', 'vbscript:', 'about:']
+  condition: selection
+false_positives: A few old company applications.

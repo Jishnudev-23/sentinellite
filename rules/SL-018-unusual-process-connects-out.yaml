@@ -1,0 +1,29 @@
+id: SL-018
+title: Outbound connection from a process that rarely needs one
+description: These Windows programs are often used to run an attacker's code, which then calls home.
+techniques: [T1071, T1218]
+severity: medium
+event_type: network
+detection:
+  unusual:
+    direction: outbound
+    process_name:
+      - mshta.exe
+      - rundll32.exe
+      - regsvr32.exe
+      - wscript.exe
+      - cscript.exe
+      - certutil.exe
+      - installutil.exe
+      - msbuild.exe
+      - regasm.exe
+      - regsvcs.exe
+      - cmstp.exe
+      - mspaint.exe
+      - wordpad.exe
+  same_computer:
+    remote_addr|startswith: ['127.', '::ffff:127.']
+  same_computer_v6:
+    remote_addr: '::1'
+  condition: unusual and not (same_computer or same_computer_v6)
+false_positives: MSBuild downloading packages, and Windows features that run through rundll32.

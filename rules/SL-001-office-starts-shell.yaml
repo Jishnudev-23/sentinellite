@@ -1,0 +1,15 @@
+id: SL-001
+title: Office application started a shell or script host
+description: >
+  Office programs rarely need a command line. A malicious document often uses one to run its
+  next stage.
+techniques: [T1204.002, T1059]
+severity: high
+event_type: process
+detection:
+  office:
+    parent_name: [winword.exe, excel.exe, powerpnt.exe, outlook.exe, onenote.exe, msaccess.exe, mspub.exe]
+  shell:
+    name: [cmd.exe, powershell.exe, pwsh.exe, wscript.exe, cscript.exe, mshta.exe, rundll32.exe, regsvr32.exe]
+  condition: office and shell
+false_positives: Some Office add-ins and company macros.

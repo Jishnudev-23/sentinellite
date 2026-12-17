@@ -4,9 +4,9 @@ A small endpoint detection and response (EDR) system for learning: an agent, a s
 scores events, and a dashboard. **Run attack
 simulations and response actions only in an isolated lab VM you own.**
 
-**Status:** Phase 4 of 8. The agent records new processes, network connections, file changes and
-autostart entries, and sends them signed to a server that stores them.
-There is no detection or dashboard yet.
+**Status:** Phase 5 of 8. The agent records new processes, network connections, file changes and
+autostart entries, and sends them signed to a server, which checks them against 20
+detection rules mapped to MITRE ATT&CK. There is no dashboard yet.
 
 ## Setup (Windows, Python 3.11 or newer)
 
@@ -54,5 +54,6 @@ CI runs the same checks on Windows and Linux once the repository is on GitHub.
 - [Architecture](docs/architecture.md)
 - [Collectors](docs/collectors.md)
 - [Server and transport](docs/server.md)
+- [Detection rules](docs/rules.md)
 - [Event schema](docs/event-schema.md)
 - [Threat model](docs/threat-model.md)

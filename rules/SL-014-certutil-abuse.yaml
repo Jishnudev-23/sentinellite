@@ -1,0 +1,12 @@
+id: SL-014
+title: Certutil used to download or decode
+description: Certutil manages certificates, but can also fetch files and decode hidden ones.
+techniques: [T1105, T1140]
+severity: high
+event_type: process
+detection:
+  selection:
+    name: certutil.exe
+    cmdline|contains: [urlcache, verifyctl, '-decode', '/decode', 'http://', 'https://']
+  condition: selection
+false_positives: Administrators working with certificates.

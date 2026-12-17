@@ -49,6 +49,8 @@ from whom, and where it falls short. Controls marked with a phase are **planned,
 | T9 | Agent stopped or modified (denial of service) | A2 | Last-seen status, self-integrity check | Phases 6 and 7 |
 | T10 | Response actions abused or misfired (elevation) | A1, A3 | `dry_run` by default, authenticated commands | Phase 7 |
 | T11 | Keys leaked through the repository (disclosure) | Anyone | Keys from environment or ignored config files | Built |
+| T12 | Event text crafted to stall rule matching (denial of service) | A1 | No regular expressions in rules, field length limits | Built |
+| T13 | Rules avoided by renaming or disguising commands | A1 | Several rules per attack stage, anomaly model | Accepted risk; model in Phase 7 |
 
 ## Known limits
 

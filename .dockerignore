@@ -3,4 +3,5 @@
 !requirements-server.txt
 !common/**
 !server/**
+!rules/**
 **/__pycache__

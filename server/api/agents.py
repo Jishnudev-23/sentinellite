@@ -5,14 +5,14 @@ import logging
 import secrets
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from common.schema import AgentVersion, HostId, parse_event
 from server.api.deps import Body, Database, SignedHost, require_enroll_key
-from server.models import Host, StoredEvent
+from server.models import Alert, Host, StoredEvent
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -64,12 +64,15 @@ def enroll(request: EnrollRequest, session: Database) -> EnrollResponse:
 
 
 @router.post("/ingest")
-def ingest(body: Body, host: SignedHost, session: Database) -> IngestResponse:
-    """Store a batch of events. An empty batch just shows that the agent is alive.
+def ingest(request: Request, body: Body, host: SignedHost, session: Database) -> IngestResponse:
+    """Store a batch of events and check them against the rules.
 
+    An empty batch just shows that the agent is alive.
     Sending the same events again is harmless, so an agent can safely retry, and replaying
     a captured payload achieves nothing. Invalid events are counted and left out, because
     refusing the whole batch would make the agent retry it forever.
+
+    The answer does not mention alerts: the sender may be under an attacker's control.
     """
     try:
         raw_events = json.loads(body)["events"]
@@ -100,7 +103,7 @@ def ingest(body: Body, host: SignedHost, session: Database) -> IngestResponse:
         )
     )
     new = [event for event_id, event in events.items() if event_id not in known]
-    session.add_all(
+    rows = [
         StoredEvent(
             event_id=str(event.event_id),
             host_id=event.host_id,
@@ -111,7 +114,24 @@ def ingest(body: Body, host: SignedHost, session: Database) -> IngestResponse:
             data=event.data.model_dump(mode="json"),
         )
         for event in new
-    )
+    ]
+    session.add_all(rows)
+    for row in rows:
+        for rule in request.app.state.detector.check(
+            host.host_id, row.event_type, row.timestamp, row.data
+        ):
+            log.info("alert %s on %s: %s", rule.id, host.host_id, rule.title)
+            session.add(
+                Alert(
+                    created_at=now,
+                    host_id=host.host_id,
+                    event=row,
+                    rule_id=rule.id,
+                    title=rule.title,
+                    severity=rule.severity,
+                    techniques=rule.techniques,
+                )
+            )
     host.last_seen = now
     if new:
         host.agent_version = new[-1].agent_version

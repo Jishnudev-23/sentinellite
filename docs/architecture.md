@@ -21,6 +21,10 @@ does not fit the schema, is logged and skipped so that the others keep working.
 checks who is calling, `server/api/agents.py` validates and stores events, and
 `server/api/admin.py` reads them back. See [server and transport](server.md).
 
+While storing events, the server passes each one to `server/engine/detector.py`, which returns the
+rules from `server/engine/rules.py` that match. Alerts are saved together with the events, so
+neither can exist without the other. See [detection rules](rules.md).
+
 ## Decisions
 
 - **Polling with psutil, not hooks or Sysmon.** It needs no driver or extra install. The cost
@@ -33,6 +37,9 @@ checks who is calling, `server/api/agents.py` validates and stores events, and
   second store is needed.
 - **The agent sends with Python's own HTTP client** over one lasting connection. It needs no extra
   dependency, and the agent does not keep reporting its own traffic.
+- **Own small rule language instead of full Sigma.** It covers what the 20 rules need, checks every
+  field name when loading, and leaves out regular expressions, which attackers could abuse to
+  stall the server. Importing Sigma rules is a stretch goal.
 - **Dependencies are added in the phase that needs them**, pinned in
   `requirements-agent.txt` and `requirements-server.txt`.
   Test and lint tools are in `requirements-dev.txt`.

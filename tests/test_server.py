@@ -220,3 +220,60 @@ def test_settings_do_not_show_the_keys():
     assert settings.enroll_key == ENROLL_KEY
     assert ENROLL_KEY not in repr(settings)
     assert ADMIN_KEY not in repr(settings)
+
+
+# Alerts
+
+
+def test_matching_event_raises_an_alert_linked_to_it(client, admin, host_key):
+    event = make_event(path="C:\\Users\\a\\Downloads\\a.exe")
+    answer = post(client, host_key, [make_event(), event])
+    assert answer.json() == counts(accepted=2)  # nothing that reveals the alert
+    [alert] = admin.get("/alerts").json()
+    assert (alert["rule_id"], alert["severity"], alert["host_id"]) == ("SL-007", "low", "lab")
+    assert alert["techniques"] == ["T1105"]
+    assert alert["event"]["event_id"] == str(event.event_id)
+
+
+def test_repeated_event_raises_one_alert(client, admin, host_key):
+    event = make_event(path="C:\\Users\\a\\Downloads\\a.exe")
+    post(client, host_key, [event, event])
+    post(client, host_key, [event])
+    assert len(admin.get("/alerts").json()) == 1
+
+
+def test_alerts_can_be_filtered_and_paged(client, admin, host_key):
+    paths = ["C:\\Users\\a\\Downloads\\a.exe", "C:\\Users\\a\\Downloads\\b.pdf"]
+    post(client, host_key, [make_event(path=p, sha256="a" * 64) for p in paths])
+
+    def rules(**params):
+        return [a["rule_id"] for a in admin.get("/alerts", params=params).json()]
+
+    assert rules() == ["SL-008", "SL-007"]
+    assert rules(severity="high") == ["SL-008"]
+    assert rules(rule_id="SL-007") == ["SL-007"]
+    assert rules(host_id="other") == []
+    newest = admin.get("/alerts").json()[0]["id"]
+    assert rules(before_id=newest) == ["SL-007"]
+    assert admin.get("/alerts", params={"severity": "huge"}).status_code == 422
+
+
+def test_rules_are_listed(admin):
+    rules = admin.get("/rules").json()
+    assert len(rules) == 20
+    assert rules[0]["id"] == "SL-001"
+
+
+@pytest.mark.parametrize("path", ["/alerts", "/rules"])
+def test_alerts_and_rules_need_the_admin_key(client, path):
+    assert client.get(path).status_code == 401
+
+
+def test_server_refuses_to_start_with_a_broken_rule(monkeypatch, caplog, tmp_path):
+    (tmp_path / "bad.yaml").write_text("id: 1")
+    monkeypatch.setenv("SENTINEL_ENROLL_KEY", ENROLL_KEY)
+    monkeypatch.setenv("SENTINEL_ADMIN_KEY", ADMIN_KEY)
+    monkeypatch.setenv("SENTINEL_DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("SENTINEL_RULES_DIR", str(tmp_path))
+    assert main([]) == 2
+    assert "bad.yaml" in caplog.text

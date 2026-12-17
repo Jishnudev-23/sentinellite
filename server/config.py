@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Mapping
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -13,9 +14,10 @@ class Settings(BaseModel):
     enroll_key: str = Field(min_length=32, repr=False)
     admin_key: str = Field(min_length=32, repr=False)
     database_url: str = "sqlite:///sentinel.db"
+    rules_dir: Path = Path(__file__).parent.parent / "rules"
 
 
 def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
-    """Read SENTINEL_ENROLL_KEY, SENTINEL_ADMIN_KEY and SENTINEL_DATABASE_URL."""
+    """Read each setting from its variable, such as SENTINEL_ENROLL_KEY."""
     names = {name: f"SENTINEL_{name.upper()}" for name in Settings.model_fields}
     return Settings.model_validate({n: env[var] for n, var in names.items() if env.get(var)})

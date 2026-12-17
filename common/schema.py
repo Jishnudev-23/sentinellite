@@ -90,6 +90,7 @@ class NetworkData(_Model):
     remote_addr: IPvAnyAddress
     remote_port: Port
     protocol: Literal["tcp", "udp"]
+    direction: Literal["outbound", "inbound"]
 
 
 class _EventBase(_Model):

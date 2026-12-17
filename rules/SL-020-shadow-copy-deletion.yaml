@@ -1,0 +1,21 @@
+id: SL-020
+title: Backups or recovery disabled
+description: Ransomware deletes shadow copies and turns off recovery so that files cannot be restored.
+techniques: [T1490]
+severity: critical
+event_type: process
+detection:
+  vssadmin:
+    name: vssadmin.exe
+    cmdline|contains: [delete, 'resize shadowstorage']
+  wmic:
+    name: wmic.exe
+    cmdline|contains|all: [shadowcopy, delete]
+  wbadmin:
+    name: wbadmin.exe
+    cmdline|contains: delete
+  bcdedit:
+    name: bcdedit.exe
+    cmdline|contains: ['recoveryenabled no', ignoreallfailures]
+  condition: vssadmin or wmic or wbadmin or bcdedit
+false_positives: Administrators freeing disk space.

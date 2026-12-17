@@ -58,7 +58,7 @@ def server(tmp_path):
         process.wait()
 
 
-def test_agent_streams_events_to_server(server, tmp_path):
+def test_agent_event_reaches_server_and_raises_alert(server, tmp_path):
     url, enroll_key, admin_key = server
     wait_until(lambda: httpx.get(f"{url}/health").status_code == 200)
 
@@ -83,11 +83,13 @@ def test_agent_streams_events_to_server(server, tmp_path):
         with httpx.Client(base_url=url, headers={ADMIN_HEADER: admin_key}) as api:
             wait_until(lambda: host_id in [h["host_id"] for h in api.get("/hosts").json()])
             time.sleep(1)
-            (watched / "dropped.exe").write_bytes(b"harmless")
+            (watched / "report.pdf").write_bytes(b"MZ harmless")  # looks like a program
             query = {"host_id": host_id, "event_type": "file"}
             [event] = wait_until(lambda: api.get("/events", params=query).json())
+            alerts = api.get("/alerts", params={"host_id": host_id, "rule_id": "SL-008"}).json()
     finally:
         agent.terminate()
         agent.wait()
-    assert event["data"]["path"].endswith("dropped.exe")
+    assert event["data"]["path"].endswith("report.pdf")
     assert len(event["data"]["sha256"]) == 64
+    assert len(alerts) == 1

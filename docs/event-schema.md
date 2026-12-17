@@ -122,6 +122,7 @@ example on this page, so change the two together.
 | `remote_addr` | string | no | IPv4 or IPv6 address, without the port |
 | `remote_port` | integer | no | 1 to 65535 |
 | `protocol` | string | no | `tcp` or `udp` |
+| `direction` | string | no | `inbound` if this computer was listening on the port, otherwise `outbound` |
 
 ```json
 {
@@ -135,7 +136,8 @@ example on this page, so change the two together.
     "local_addr": "192.168.56.10",
     "remote_addr": "192.168.56.1",
     "remote_port": 8000,
-    "protocol": "tcp"
+    "protocol": "tcp",
+    "direction": "outbound"
   },
   "agent_version": "0.1.0"
 }
@@ -144,4 +146,9 @@ example on this page, so change the two together.
 ## Changing the schema
 
 Update `common/schema.py`, this page and the tests in one commit. Because unknown fields
-are rejected, update the server before the agents.
+are rejected, update the server and the agents together. Events still waiting in an
+agent's log in an older format are rejected and lost.
+
+| Version | Change |
+|---|---|
+| 0.2.0 | Added `direction` to `network` |

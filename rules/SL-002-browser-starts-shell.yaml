@@ -1,0 +1,17 @@
+id: SL-002
+title: Browser started a shell or script host
+description: >
+  A browser starting a command line can mean an exploit, or a downloaded script that the user
+  opened.
+techniques: [T1204.002, T1059]
+severity: medium
+event_type: process
+detection:
+  browser:
+    parent_name: [chrome.exe, msedge.exe, firefox.exe, brave.exe, opera.exe]
+  shell:
+    name: [cmd.exe, powershell.exe, pwsh.exe, wscript.exe, cscript.exe, mshta.exe]
+  extension_helper:
+    cmdline|contains: ['chrome-extension://', '\\.\pipe\chrome.nativemessaging']
+  condition: browser and shell and not extension_helper
+false_positives: Helper programs of browser extensions, if they do not identify themselves.

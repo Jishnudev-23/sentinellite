@@ -1,0 +1,12 @@
+id: SL-003
+title: WMI started a shell
+description: Attackers use WMI to run commands, often on another computer, without a visible parent.
+techniques: [T1047]
+severity: medium
+event_type: process
+detection:
+  selection:
+    parent_name: wmiprvse.exe
+    name: [cmd.exe, powershell.exe, pwsh.exe, wscript.exe, cscript.exe, mshta.exe]
+  condition: selection
+false_positives: Remote management and inventory software.

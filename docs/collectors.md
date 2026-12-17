@@ -30,7 +30,8 @@ Settings are optional, see [`config.example.toml`](../config.example.toml).
 ## Network
 
 - A connection is identified by protocol and both addresses and ports.
-- Listening sockets are not reported.
+- Listening sockets are not reported, but they show the `direction`: a connection on a port
+  this computer listens on is `inbound`.
 - If a connection is already closing when first seen, Windows no longer knows its owner, so
   `pid` and `process_name` are `null`.
 
@@ -66,7 +67,6 @@ Settings are optional, see [`config.example.toml`](../config.example.toml).
 - **A shortcut in a Startup folder is reported, but not where it points.**
 - **Linux:** cron and systemd are not monitored yet.
 - **UDP is not seen on Windows**, because the system lists no remote address for it.
-- **Direction is not recorded.** Incoming and outgoing connections look the same.
 - **Without a server the log grows without limit.** Delete it between lab sessions.
 - **Command lines are stored as they are**, including any secrets typed in them.
 

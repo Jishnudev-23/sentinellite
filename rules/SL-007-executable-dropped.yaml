@@ -1,0 +1,17 @@
+id: SL-007
+title: Program or script created in Temp, AppData or Downloads
+description: >
+  Malware often lands where no administrator rights are needed. Only folders that the agent
+  watches are covered.
+techniques: [T1105]
+severity: low
+event_type: file
+detection:
+  created:
+    action: create
+  place:
+    path|contains: ['\AppData\', '\Downloads\', '\Windows\Temp\']
+  program:
+    path|endswith: [.exe, .scr, .com, .pif, .cpl, .msi, .ps1, .bat, .cmd, .vbs, .vbe, .js, .jse, .wsf, .hta]
+  condition: created and place and program
+false_positives: Every installer and updater. Useful together with other alerts.

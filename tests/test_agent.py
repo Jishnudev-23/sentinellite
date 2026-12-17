@@ -19,6 +19,7 @@ NETWORK_DATA = {
     "remote_addr": "10.0.0.2",
     "remote_port": 443,
     "protocol": "tcp",
+    "direction": "outbound",
 }
 
 

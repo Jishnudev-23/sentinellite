@@ -1,0 +1,11 @@
+id: SL-009
+title: New or changed Run key
+description: Programs in a Run key start at every logon, which lets malware survive a restart.
+techniques: [T1547.001]
+severity: medium
+event_type: persistence
+detection:
+  selection:
+    mechanism: run_key
+  condition: selection
+false_positives: Installing or updating software that starts with Windows.

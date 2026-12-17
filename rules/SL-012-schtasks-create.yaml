@@ -1,0 +1,12 @@
+id: SL-012
+title: Scheduled task created from the command line
+description: Most software creates tasks without schtasks.exe. Scripts and attackers use it.
+techniques: [T1053.005]
+severity: medium
+event_type: process
+detection:
+  selection:
+    name: schtasks.exe
+    cmdline|contains: [/create, -create, /change, -change]
+  condition: selection
+false_positives: Installers and administrator scripts.

@@ -1,0 +1,11 @@
+id: SL-010
+title: New item in a Startup folder
+description: Files in a Startup folder are opened at every logon.
+techniques: [T1547.001]
+severity: medium
+event_type: persistence
+detection:
+  selection:
+    mechanism: startup_folder
+  condition: selection
+false_positives: Software or users adding a shortcut on purpose.

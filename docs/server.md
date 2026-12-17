@@ -4,7 +4,8 @@
 
 1. The agent writes it to the local log, `logs/events.jsonl`, which is also the send queue.
 2. Every 2 seconds the agent signs up to 500 waiting events and posts them to `/ingest`.
-3. The server checks the signature and each event, then stores them.
+3. The server checks the signature and each event, stores them, and saves an alert for every
+   [rule](rules.md) that matches. The agent is not told about alerts.
 4. Only after the server confirms does the agent move its position (`events.jsonl.sent`).
 
 If the server is down, events wait in the log and the agent retries after 1 to 60 seconds. If a
@@ -40,6 +41,8 @@ The server refuses to start if its two keys are missing or shorter than 32 chara
 | `POST /ingest` | Signature | `{"events": [...]}`, at most 500 events and 4 MB. Returns accepted, duplicate and rejected counts |
 | `GET /hosts` | `X-Api-Key` | Hosts with last-seen times |
 | `GET /events` | `X-Api-Key` | Newest first. Optional `host_id`, `event_type`, `limit`, `before_id` |
+| `GET /alerts` | `X-Api-Key` | Newest first, with the event. Optional `host_id`, `severity`, `rule_id`, `limit`, `before_id` |
+| `GET /rules` | `X-Api-Key` | The loaded detection rules |
 | `DELETE /hosts/{host_id}/key` | `X-Api-Key` | Revoke a host's key so that it can enroll again |
 | `GET /health` | None | Is the server running? |
 

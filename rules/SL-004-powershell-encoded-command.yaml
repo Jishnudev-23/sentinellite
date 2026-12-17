@@ -1,0 +1,28 @@
+id: SL-004
+title: PowerShell with an encoded command
+description: >
+  Encoding hides what a command does from people and simple filters. PowerShell accepts any
+  shortened form of -EncodedCommand.
+techniques: [T1059.001, T1027.010]
+severity: high
+event_type: process
+detection:
+  powershell:
+    name: [powershell.exe, pwsh.exe]
+  encoded:
+    # "-encoding" is a harmless, different option, so "-enc" needs the space after it.
+    cmdline|contains:
+      - ' -e '
+      - ' -ec '
+      - ' -en '
+      - ' -enc '
+      - ' -enco '
+      - ' -encod '
+      - ' -encode'
+      - ' /e '
+      - ' /ec '
+      - ' /en '
+      - ' /enc '
+      - ' /encode'
+  condition: powershell and encoded
+false_positives: Installers and management tools that encode commands to avoid quoting problems.

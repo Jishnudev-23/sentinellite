@@ -38,9 +38,10 @@ class NetworkCollector:
     def poll(self) -> list[dict[str, Any]]:
         # The pid is not part of the key: Windows moves closing connections to pid 0,
         # which would make every closed connection look new.
+        connections = list(self._list_connections())
         current = {
             (c.type, tuple(c.laddr), tuple(c.raddr)): c
-            for c in self._list_connections()
+            for c in connections
             if c.raddr and c.raddr.port
         }
         first_poll = self._known is None
@@ -48,11 +49,14 @@ class NetworkCollector:
         self._known = set(current)
         if first_poll:
             return []
-        return [self._describe(c) for key, c in current.items() if key in new]
+        # A connection that uses a port this computer listens on was opened by the other side.
+        listening = {(c.type, c.laddr.port) for c in connections if c.status == psutil.CONN_LISTEN}
+        return [self._describe(c, listening) for key, c in current.items() if key in new]
 
     @staticmethod
-    def _describe(connection: Any) -> dict[str, Any]:
+    def _describe(connection: Any, listening: set[tuple]) -> dict[str, Any]:
         pid = connection.pid or None  # pid 0 means the owner is already gone
+        inbound = (connection.type, connection.laddr.port) in listening
         return {
             "pid": pid,
             "process_name": _process_name(pid),
@@ -60,4 +64,5 @@ class NetworkCollector:
             "remote_addr": connection.raddr.ip,
             "remote_port": connection.raddr.port,
             "protocol": "tcp" if connection.type == socket.SOCK_STREAM else "udp",
+            "direction": "inbound" if inbound else "outbound",
         }
