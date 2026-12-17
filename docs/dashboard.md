@@ -5,12 +5,12 @@ Open the server's address in a browser, for example `http://127.0.0.1:8000`, and
 
 | Page | Shows |
 |---|---|
-| Alerts | A summary of the last 24 hours, and new alerts as they happen, filtered by severity and computer. Open one for what happened, what to do, when it is harmless and the process tree |
-| Computers | Every enrolled host with its alerts. Online means that it reported within the last 100 seconds |
-| Coverage | The ATT&CK techniques the rules cover, shaded by number of alerts |
+| Alerts | New alerts as they happen, filtered by severity and host, with the totals of the last 24 hours. Open one for the event, its process tree, the recommended response and known false positives |
+| Hosts | Every enrolled host with its alerts by severity. Online means that it reported within the last 100 seconds |
+| ATT&CK | The techniques the rules cover, shaded by number of alerts |
 
-The sun or moon button switches between light and dark. Until you use it, the page follows the
-system setting. The advice under "What to do" is general, written per kind of event.
+The button above "Log out" switches between light and dark. Until you use it, the page follows the
+system setting. The recommended response is general guidance, written per kind of event.
 
 ## How it works
 
@@ -36,7 +36,7 @@ build step and nothing is loaded from the internet, so it works on an isolated n
 ## Manual check (Phase 6)
 
 1. Update and start the server, and open the dashboard. Log in and wait for **Live** at the top.
-2. Start the agent on the VM and check that it is online on the Computers page.
+2. Start the agent on the VM and check that it is online on the Hosts page.
 3. Keep the Alerts page open. On the VM, run:
 
    ```powershell

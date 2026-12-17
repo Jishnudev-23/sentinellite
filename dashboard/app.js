@@ -5,13 +5,6 @@
 // HTML. tests/test_dashboard.py checks that.
 
 const SEVERITIES = ["critical", "high", "medium", "low"];
-const SEVERITY_HINTS = {
-  "": "Show everything",
-  critical: "Act now",
-  high: "Check soon",
-  medium: "Worth a look",
-  low: "For information",
-};
 const PAGE_SIZE = 100;
 const MAX_ROWS = 1000;
 const REFRESH_MS = 15_000;
@@ -22,9 +15,9 @@ const state = {
   severity: "", // "" means all
   host: "",
   selected: null, // id of the open alert
-  rows: new Map(), // alert id -> list item
+  rows: new Map(), // alert id -> table row
   counts: {},
-  recent: {}, // alerts of the last 24 hours, for the banner
+  recent: {}, // alerts of the last 24 hours, for the summary
   hosts: [],
   rules: new Map(),
   page: "",
@@ -89,7 +82,7 @@ function showLogin() {
   state.rows.clear();
   state.selected = null;
   state.page = "";
-  for (const id of ["alert-rows", "host-rows", "detail", "heatmap", "banner"]) $(id).replaceChildren();
+  for (const id of ["alert-rows", "host-rows", "detail", "heatmap", "summary"]) $(id).replaceChildren();
   $("app").hidden = true;
   $("login").hidden = false;
   $("key").focus();
@@ -190,7 +183,7 @@ const live = {
 function receive(alert) {
   if (state.rows.has(alert.id)) return; // it was in the list we just loaded
   state.recent[alert.severity] = (state.recent[alert.severity] ?? 0) + 1;
-  showBanner();
+  showSummary();
   if (!state.host || state.host === alert.host_id) {
     state.counts[alert.severity] = (state.counts[alert.severity] ?? 0) + 1;
     showSeverities();
@@ -198,7 +191,7 @@ function receive(alert) {
       const row = alertRow(alert);
       row.classList.add("new");
       $("alert-rows").prepend(row);
-      $("no-alerts").hidden = true;
+      showEmpty(false);
       if (state.rows.size > MAX_ROWS) {
         const oldest = Math.min(...state.rows.keys());
         state.rows.get(oldest).remove();
@@ -231,25 +224,15 @@ function query(values) {
 const time = (text) =>
   new Date(text).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" });
 
-/** "5 min ago", with the exact time when pointing at it. Kept up to date by updateTimes(). */
-const ago = (text) =>
-  element("time", { datetime: text, title: time(text), "data-ago": "" }, sinceThen(text));
-
-function sinceThen(text) {
+function ago(text) {
   const minutes = Math.floor((Date.now() - new Date(text)) / 60_000);
-  if (minutes < 1) return "just now";
+  if (minutes < 1) return "Less than a minute ago";
   if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
   return time(text);
 }
 
-function updateTimes() {
-  for (const node of document.querySelectorAll("[data-ago]")) {
-    node.textContent = sinceThen(node.getAttribute("datetime"));
-  }
-}
-
-const badge = (tone, text) => element("span", { className: `badge ${tone}` }, text);
+const severityLabel = (severity) =>
+  element("span", { className: `severity ${severity}` }, capital(severity));
 
 /** The one thing an alert is about. */
 function subject(event) {
@@ -263,78 +246,59 @@ function subject(event) {
 }
 
 function alertRow(alert) {
-  const about = subject(alert.event);
-  const link = element(
-    "a",
-    { href: `#/alerts/${alert.id}`, className: alert.severity },
-    element("span", { className: "tile" }, icon(alert.event.event_type)),
+  const row = element(
+    "tr",
+    {},
+    element("td", {}, severityLabel(alert.severity)),
     element(
-      "span",
-      { className: "body" },
-      element("span", { className: "title" }, alert.title),
-      element("span", { className: "subject" }, about.slice(0, 300)),
-      element("span", { className: "meta" }, `${alert.host_id} · `, ago(alert.event.timestamp)),
+      "td",
+      {},
+      element("a", { href: `#/alerts/${alert.id}` }, alert.title),
+      element("span", { className: "subject" }, subject(alert.event).slice(0, 300)),
     ),
-    badge(alert.severity, capital(alert.severity)),
+    element("td", { className: "host" }, alert.host_id),
+    element("td", { className: "time" }, time(alert.event.timestamp)),
   );
-  if (alert.id === state.selected) link.setAttribute("aria-current", "true");
-  const row = element("li", {}, link);
   state.rows.set(alert.id, row);
+  markRow(alert.id);
   return row;
 }
 
-/** The most important thing to know, in plain words. */
-function showBanner() {
+/** Show whether this alert is the open one. */
+function markRow(id) {
+  const row = state.rows.get(id);
+  if (!row) return;
+  const open = id === state.selected;
+  row.classList.toggle("selected", open);
+  if (open) row.querySelector("a").setAttribute("aria-current", "true");
+  else row.querySelector("a").removeAttribute("aria-current");
+}
+
+/** The last 24 hours and whether anything is being watched at all, in one line. */
+function showSummary() {
+  const found = SEVERITIES.filter((name) => state.recent[name]).map(
+    (name) => `${state.recent[name].toLocaleString()} ${name}`,
+  );
   const online = state.hosts.filter((host) => host.online).length;
-  const { critical = 0, high = 0 } = state.recent;
-  const minor = sum(state.recent) - critical - high;
-  const watching = online ? `Watching ${plural(online, "computer")}.` : "No computer is reporting now.";
-  let tone, picture, title, text;
-  if (critical) {
-    [tone, picture] = ["critical", "alert"];
-    title = `${plural(critical, "critical alert")} in the last 24 hours`;
-    text = `Look at ${critical === 1 ? "this one" : "these"} first. ${watching}`;
-  } else if (high) {
-    [tone, picture] = ["high", "alert"];
-    title = `${plural(high, "high alert")} in the last 24 hours`;
-    text = `Worth checking soon. ${watching}`;
-  } else if (!online) {
-    // Silence means nothing if nobody is watching, so never call this quiet.
-    [tone, picture] = ["medium", "computer"];
-    title = "No computer is reporting";
-    text = "Start an agent. Until then, SentinelLite cannot see anything.";
-  } else if (minor) {
-    [tone, picture] = ["low", "shield"];
-    title = "Nothing urgent";
-    text = `${plural(minor, "smaller alert")} in the last 24 hours. ${watching}`;
-  } else {
-    [tone, picture] = ["calm", "shield"];
-    title = "All quiet";
-    text = `No alerts in the last 24 hours. ${watching}`;
-  }
-  $("banner").className = `banner ${tone}`;
-  $("banner").replaceChildren(
-    element("span", { className: "tile" }, icon(picture)),
-    element("div", {}, element("strong", {}, title), text),
+  const hosts = state.hosts.length
+    ? `${online} of ${plural(state.hosts.length, "host")} online`
+    : "No hosts enrolled";
+  $("summary").replaceChildren(
+    `Last 24 hours: ${found.join(", ") || "no alerts"} · `,
+    element("span", { className: online ? "status on" : "status" }, hosts),
   );
 }
 
 function showSeverities() {
-  const card = (value, label, count) => {
+  const filter = (value, label, count) => {
     const button = element(
       "button",
-      {
-        type: "button",
-        className: value || "all",
-        "aria-pressed": String(state.severity === value),
-      },
+      { type: "button", "aria-pressed": String(state.severity === value) },
       element("span", { className: "label" }, label),
-      element("span", { className: "number" }, count.toLocaleString()),
-      element("span", { className: "small" }, SEVERITY_HINTS[value]),
+      element("span", { className: "count" }, count.toLocaleString()),
     );
     button.addEventListener("click", () => {
       state.severity = value;
-      location.hash = "#/alerts"; // show the list, also on a small screen
       attempt(loadAlerts);
     });
     return button;
@@ -342,21 +306,17 @@ function showSeverities() {
   // Keep the keyboard focus on the same button when the counts change.
   const focused = [...$("severities").children].indexOf(document.activeElement);
   $("severities").replaceChildren(
-    card("", "All alerts", sum(state.counts)),
-    ...SEVERITIES.map((name) => card(name, capital(name), state.counts[name] ?? 0)),
+    filter("", "All", sum(state.counts)),
+    ...SEVERITIES.map((name) => filter(name, severityLabel(name), state.counts[name] ?? 0)),
   );
   if (focused >= 0) $("severities").children[focused].focus();
-  $("list-title").textContent = state.severity
-    ? `${capital(state.severity)} alerts`
-    : "Latest alerts";
 }
 
-function showEmpty(id, tone, picture, title, text) {
-  $(id).replaceChildren(
-    element("span", { className: `tile ${tone}` }, icon(picture)),
-    element("strong", {}, title),
-    text,
-  );
+function showEmpty(empty) {
+  $("alert-table").hidden = empty;
+  $("no-alerts").hidden = !empty;
+  $("no-alerts").textContent =
+    state.severity || state.host ? "No alerts match the current filters." : "No alerts recorded.";
 }
 
 let latestLoad = 0;
@@ -373,12 +333,7 @@ async function loadAlerts() {
   state.counts = counts;
   $("alert-rows").replaceChildren(...alerts.map(alertRow));
   $("older").hidden = alerts.length < PAGE_SIZE;
-  $("no-alerts").hidden = alerts.length > 0;
-  if (severity || host) {
-    showEmpty("no-alerts", "low", "bell", "Nothing here", "No alerts match your choice above.");
-  } else {
-    showEmpty("no-alerts", "calm", "shield", "No alerts yet", "New ones appear here by themselves.");
-  }
+  showEmpty(alerts.length === 0);
   showSeverities();
 }
 
@@ -402,68 +357,63 @@ $("host-filter").addEventListener("change", (event) => {
 // Alert details
 
 function select(id) {
-  state.rows.get(state.selected)?.firstChild.removeAttribute("aria-current");
+  const previous = state.selected;
   state.selected = id;
-  state.rows.get(id)?.firstChild.setAttribute("aria-current", "true");
+  markRow(previous);
+  markRow(id);
   $("detail").hidden = id === null;
   $("alerts-layout").classList.toggle("open", id !== null);
 }
 
 function showMessage(text) {
-  $("detail").className = "detail";
   $("detail").replaceChildren(
-    element(
-      "div",
-      { className: "content" },
-      element("p", {}, text),
-      element("a", { href: "#/alerts" }, "Back to the list"),
-    ),
+    element("div", { className: "row" }, text, element("a", { href: "#/alerts" }, "Close")),
   );
 }
 
-// Advice for somebody who is not a security expert, by kind of event
-const NEXT_STEPS = {
+// General guidance by kind of event
+const RESPONSE = {
   process: [
-    "Look at the process tree below. Do you know the program that started this?",
-    "Ask whoever uses the computer whether they did it.",
-    "If nobody can explain it, disconnect the computer from the network, but leave it switched on so that it can be examined.",
+    "Review the process tree and confirm whether the parent process is expected.",
+    "Confirm the activity with the user of the host.",
+    "If it cannot be explained, disconnect the host from the network and keep it powered on for investigation.",
   ],
   file: [
     "Do not open the file.",
-    "Think about whether you downloaded, installed or changed something at that time.",
-    "If not, scan the file with your antivirus.",
+    "Check whether it belongs to a known download, installation or update.",
+    "Otherwise, scan it with antivirus and review other alerts from the same host.",
   ],
   persistence: [
-    "Look at what will be started, shown above.",
-    "Think about whether you installed or updated a program at that time.",
-    "If you do not know it, check the other alerts from the same time and scan the computer with your antivirus.",
+    "Review the command that will be started.",
+    "Check whether it belongs to a recently installed or updated program.",
+    "Otherwise, scan the host and review other alerts from the same time.",
   ],
   network: [
-    "Look at the process tree below. Do you know the program that opened the connection?",
-    "Check whether you know the address.",
-    "If nobody can explain it, disconnect the computer from the network, but leave it switched on so that it can be examined.",
+    "Review the process tree and confirm whether the process is expected to use the network.",
+    "Check who owns the remote address.",
+    "If it cannot be explained, disconnect the host from the network and keep it powered on for investigation.",
   ],
 };
 
 const FIELD_NAMES = {
   pid: "Process ID",
   ppid: "Parent process ID",
-  name: "Program",
-  exe_path: "Program file",
-  cmdline: "Command",
+  name: "Process",
+  exe_path: "Executable",
+  cmdline: "Command line",
   user: "User",
   sha256: "SHA-256",
-  parent_name: "Started by",
+  parent_name: "Parent process",
   path: "File",
-  action: "Change",
-  size: "Size in bytes",
-  process_name: "Program",
-  mechanism: "Kind",
-  location: "Place",
-  value: "Runs",
-  local_addr: "Own address",
-  remote_addr: "Other address",
-  remote_port: "Other port",
+  action: "Action",
+  size: "Size (bytes)",
+  process_name: "Process",
+  mechanism: "Mechanism",
+  location: "Location",
+  value: "Command",
+  local_addr: "Local address",
+  remote_addr: "Remote address",
+  remote_port: "Remote port",
   protocol: "Protocol",
   direction: "Direction",
 };
@@ -487,50 +437,48 @@ async function showDetail(id) {
   const rule = state.rules.get(alert.rule_id);
 
   const { event } = alert;
-  const about = subject(event);
-  const facts = [
-    ["Rule", alert.rule_id],
-    ["ATT&CK", alert.techniques.join(", ")],
-    ...Object.entries(event.data).map(([name, value]) => [FIELD_NAMES[name] ?? name, value ?? "unknown"]),
-  ];
+  const section = (title, ...content) => [element("h3", {}, title), ...content];
 
-  $("detail").className = `detail ${alert.severity}`;
   $("detail").scrollTop = 0;
   $("detail").replaceChildren(
     element(
       "div",
-      { className: "top" },
-      element(
-        "div",
-        { className: "row" },
-        badge(alert.severity, `${capital(alert.severity)}: ${SEVERITY_HINTS[alert.severity].toLowerCase()}`),
-        element("a", { href: "#/alerts" }, "Close"),
-      ),
-      element("h2", {}, alert.title),
-      element("p", {}, `${alert.host_id} · ${time(event.timestamp)}`),
+      { className: "row" },
+      severityLabel(alert.severity),
+      element("a", { href: "#/alerts" }, "Close"),
     ),
-    element(
-      "div",
-      { className: "content" },
-      element("h3", {}, "What happened"),
-      rule ? element("p", {}, rule.description) : null,
-      element("p", { className: "about" }, element("code", {}, about)),
-      event.event_type === "persistence" && event.data.value
-        ? element("p", { className: "about" }, "This will start: ", element("code", {}, event.data.value))
-        : null,
-      element("h3", {}, "What to do"),
-      element("ol", {}, ...NEXT_STEPS[event.event_type].map((step) => element("li", {}, step))),
-      rule ? element("h3", {}, "When this is harmless") : null,
-      rule ? element("p", {}, rule.false_positives) : null,
-      element("h3", {}, "Process tree"),
+    element("h2", {}, alert.title),
+    rule ? element("p", { className: "hint" }, rule.description) : "",
+    element("code", { className: "command about" }, subject(event)),
+    ...section(
+      "Overview",
+      factsList([
+        ["Host", alert.host_id],
+        ["Time", time(event.timestamp)],
+        ["Rule", alert.rule_id],
+        ["ATT&CK", alert.techniques.join(", ")],
+      ]),
+    ),
+    ...section(
+      "Process tree",
       tree
-        ? element("ul", { className: "tree" }, treeNode(tree))
+        ? element("ul", { className: `tree ${alert.severity}` }, treeNode(tree))
         : element(
             "p",
             { className: "hint" },
-            "Windows does not say which program made this change, so there is no tree to show.",
+            "Not available. Windows does not report which process made this change.",
           ),
-      element("details", {}, element("summary", {}, "Technical details"), factsList(facts)),
+    ),
+    ...section(
+      "Recommended response",
+      element("ol", {}, ...RESPONSE[event.event_type].map((step) => element("li", {}, step))),
+    ),
+    ...(rule ? section("Known false positives", element("p", {}, rule.false_positives)) : []),
+    ...section(
+      "Event data",
+      factsList(
+        Object.entries(event.data).map(([name, value]) => [FIELD_NAMES[name] ?? name, value ?? "Unknown"]),
+      ),
     ),
   );
 }
@@ -545,18 +493,18 @@ function factsList(facts) {
 
 function treeNode(node) {
   const about = [
-    node.started ? `Started ${time(node.started)}` : "Not seen starting",
+    `PID ${node.pid}`,
     node.user,
-    `process ID ${node.pid}`,
+    node.started ? time(node.started) : "start not recorded",
   ];
   return element(
     "li",
     {},
     element(
       "div",
-      { className: node.focus ? "node focus" : "node" },
+      node.focus ? { className: "node focus", "aria-current": "true" } : { className: "node" },
       element("span", { className: "name" }, node.name ?? "unknown"),
-      node.focus ? element("span", { className: "badge" }, "This alert") : null,
+      " ",
       element("span", { className: "meta" }, about.filter(Boolean).join(" · ")),
       node.cmdline ? element("code", {}, node.cmdline) : null,
     ),
@@ -564,7 +512,7 @@ function treeNode(node) {
   );
 }
 
-// Computers page
+// Hosts page
 
 /** What the alerts page needs besides the list itself. */
 async function loadOverview() {
@@ -573,9 +521,9 @@ async function loadOverview() {
     request("/alerts-by-severity?hours=24"),
   ]);
   const options = state.hosts.map((host) => element("option", { value: host.host_id }, host.host_id));
-  $("host-filter").replaceChildren(element("option", { value: "" }, "All"), ...options);
+  $("host-filter").replaceChildren(element("option", { value: "" }, "All hosts"), ...options);
   $("host-filter").value = state.host;
-  showBanner();
+  showSummary();
 }
 
 async function loadHosts() {
@@ -583,65 +531,35 @@ async function loadHosts() {
   const counts = await Promise.all(
     hosts.map((host) => request(`/alerts-by-severity?${query({ host_id: host.host_id })}`)),
   );
+  $("host-table").hidden = hosts.length === 0;
   $("no-hosts").hidden = hosts.length > 0;
-  showEmpty(
-    "no-hosts",
-    "low",
-    "computer",
-    "No computers yet",
-    "Start an agent with server_url set to this server, and it appears here.",
-  );
-  $("host-rows").replaceChildren(...hosts.map((host, index) => hostCard(host, counts[index])));
+  $("host-rows").replaceChildren(...hosts.map((host, index) => hostRow(host, counts[index])));
 }
 
-function hostCard(host, counts) {
-  const found = SEVERITIES.filter((name) => counts[name]);
-  const show = element("a", { href: "#/alerts" }, "Show its alerts");
-  show.addEventListener("click", () => {
+function hostRow(host, counts) {
+  const name = element("a", { href: "#/alerts", title: "Show its alerts" }, host.host_id);
+  name.addEventListener("click", () => {
     state.host = host.host_id;
     state.severity = "";
     attempt(loadAlerts);
   });
+  const status = host.online ? "Online" : "Offline";
   return element(
-    "li",
+    "tr",
     {},
-    element(
-      "div",
-      { className: "top" },
-      element("span", { className: `tile ${host.online ? "calm" : "medium"}` }, icon("computer")),
-      element("h2", {}, host.host_id),
-      badge(host.online ? "calm" : "medium", host.online ? "Online" : "Offline"),
-    ),
-    element(
-      "dl",
-      {},
-      element("dt", {}, "Last seen"),
-      element("dd", {}, ago(host.last_seen)),
-      element("dt", {}, "Added"),
-      element("dd", {}, time(host.enrolled_at)),
-      element("dt", {}, "Agent version"),
-      element("dd", {}, host.agent_version),
-    ),
-    element(
-      "div",
-      { className: "badges" },
-      ...(found.length
-        ? found.map((name) => badge(name, `${counts[name].toLocaleString()} ${name}`))
-        : [badge("calm", "No alerts")]),
-    ),
-    found.length ? show : null,
+    element("td", {}, element("span", { className: host.online ? "status on" : "status" }, status)),
+    element("td", {}, name),
+    ...SEVERITIES.map((severity) => {
+      const count = counts[severity] ?? 0;
+      return element("td", { className: count ? "number" : "number zero" }, count.toLocaleString());
+    }),
+    element("td", { title: time(host.last_seen) }, ago(host.last_seen)),
+    element("td", {}, time(host.enrolled_at)),
+    element("td", {}, host.agent_version),
   );
 }
 
-// Coverage page
-
-const TACTIC_HINTS = {
-  Execution: "Running the attacker's code",
-  Persistence: "Coming back after a restart",
-  "Defense Evasion": "Hiding from you and your antivirus",
-  "Command and Control": "Talking to the attacker's computers",
-  Impact: "Destroying or locking your files",
-};
+// ATT&CK page
 
 const HEAT = [
   ["None", (count) => count === 0],
@@ -666,7 +584,6 @@ async function loadTechniques() {
         "section",
         {},
         element("h2", {}, tactic),
-        element("p", {}, TACTIC_HINTS[tactic] ?? ""),
         element("ul", {}, ...items.map(techniqueCell)),
       ),
     ),
@@ -713,7 +630,6 @@ window.addEventListener("hashchange", () => attempt(route));
 
 setInterval(() => {
   if ($("app").hidden || document.hidden) return;
-  updateTimes();
   attempt(() => pages[state.page]());
 }, REFRESH_MS);
 
@@ -723,7 +639,11 @@ const isDark = () =>
   (document.documentElement.dataset.theme ??
     (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
 
-const showTheme = () => $("theme").replaceChildren(icon(isDark() ? "sun" : "moon"));
+const showTheme = () =>
+  $("theme").replaceChildren(
+    icon(isDark() ? "sun" : "moon"),
+    element("span", {}, isDark() ? "Light theme" : "Dark theme"),
+  );
 
 $("theme").addEventListener("click", () => {
   const theme = isDark() ? "light" : "dark";
