@@ -1,7 +1,8 @@
 # SentinelLite
 
 A small endpoint detection and response (EDR) system for learning: an agent, a server that
-scores events, and a dashboard. **Run it only in an isolated lab VM you own.**
+scores events, and a dashboard. **Run attack
+simulations and response actions only in an isolated lab VM you own.**
 
 **Status:** Phase 2 of 8. The agent records new processes and network connections to a local file.
 There is no server, detection or dashboard yet.
@@ -13,7 +14,7 @@ python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
 ```
 
-## Run the agent (lab VM only)
+## Run the agent
 
 In an administrator PowerShell:
 

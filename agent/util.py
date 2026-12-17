@@ -3,6 +3,7 @@
 import hashlib
 from pathlib import Path
 
+MAX_NAME = 1024
 MAX_LONG_TEXT = 32768
 MAX_HASH_BYTES = 256 * 1024 * 1024
 

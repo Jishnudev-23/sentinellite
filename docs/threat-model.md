@@ -68,6 +68,9 @@ dependencies (versions are pinned, nothing more), and production use.
 
 ## Safety rules for the lab
 
-- Run the agent and all attack simulations only in a VM with a snapshot, on a host-only network.
+- The agent only watches, so it may also run on your own development PC. Its log then holds
+  your real activity, including command lines: do not share it, and delete it afterwards.
+- Run attack simulations and enabled response actions only in a VM with a snapshot, on a
+  host-only network.
 - Response actions stay in `dry_run` unless explicitly enabled in config.
 - Use synthetic accounts and files, never real credentials.

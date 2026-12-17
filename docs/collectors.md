@@ -5,7 +5,7 @@ new. The first snapshot is the baseline, so whatever was already running is not 
 Events go to `logs/events.jsonl`, one JSON document per line
 ([schema](event-schema.md)). The collectors only read; they never change the system.
 
-## Running the agent (lab VM only)
+## Running the agent
 
 ```powershell
 .\.venv\Scripts\python -m agent.main
@@ -16,6 +16,10 @@ Settings are optional, see [`config.example.toml`](../config.example.toml).
 
 ## Process
 
+- The whole process table is read in one Windows call (`agent/collectors/process_list.py`),
+  about 15 ms. Asking psutil instead took about 2 seconds without administrator rights, and
+  processes were missed in between.
+- A process that exits before its details are read is still reported, with those details `null`.
 - A process is identified by its pid **and** start time, because the system reuses pids.
 - `parent_name` is filled in even if the parent exited since the last poll. A "parent" that
   started after its child is a reused pid, so it is reported as `null`, not blamed.

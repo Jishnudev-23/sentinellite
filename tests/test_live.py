@@ -1,13 +1,13 @@
 """Collectors against the real operating system.
 
-These look only at processes and sockets created here, never at the rest of the
-computer, so they are safe to run outside the lab VM.
+These report only processes and sockets created here, not the rest of the computer.
 """
 
 import os
 import socket
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 
 import psutil
@@ -15,13 +15,14 @@ import pytest
 
 from agent.collectors.network import NetworkCollector
 from agent.collectors.process import ProcessCollector
+from agent.collectors.process_list import list_processes
 from common.schema import new_event
 
 
 def observe(command):
     """Run a command that waits for input and return the event data for it."""
     pids = [os.getpid()]
-    collector = ProcessCollector(lambda: pids)
+    collector = ProcessCollector(lambda: [p for p in list_processes() if p.pid in pids])
     assert collector.poll() == []
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) as child:
         pids.append(child.pid)
@@ -47,6 +48,19 @@ def test_real_cmd_process():
     assert data["name"].lower() == "cmd.exe"
     assert data["exe_path"].lower().endswith("\\system32\\cmd.exe")
     assert data["cmdline"] == "cmd.exe /d /c pause"
+
+
+def test_process_list_matches_psutil():
+    me = psutil.Process()
+    entry = {p.pid: p for p in list_processes()}[me.pid]
+    assert (entry.name, entry.ppid) == (me.name(), me.ppid())
+
+
+def test_listing_processes_is_fast():
+    # It once took two seconds, which made the agent miss short-lived processes.
+    started = time.perf_counter()
+    list_processes()
+    assert time.perf_counter() - started < 0.5
 
 
 def own_connections():

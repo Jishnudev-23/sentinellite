@@ -1,6 +1,5 @@
 """Process collector tests using a made-up process table."""
 
-import contextlib
 import hashlib
 import sys
 
@@ -8,16 +7,16 @@ import psutil
 import pytest
 
 from agent.collectors.process import ProcessCollector
+from agent.collectors.process_list import ProcessEntry
 from common.schema import new_event
 
 
 class FakeProcess:
+    """One running process: what the snapshot lists and what psutil can read."""
+
     def __init__(self, pid, name, ppid=1, created=100.0, **attributes):
-        self.pid = pid
+        self.entry = ProcessEntry(pid, ppid, name, created)
         self._values = {
-            "name": name,
-            "ppid": ppid,
-            "create_time": created,
             "exe": f"/bin/{name}",
             "cmdline": [name],
             "username": "LAB\\student",
@@ -34,13 +33,10 @@ class FakeProcess:
 
         return getter
 
-    def oneshot(self):
-        return contextlib.nullcontext()
-
 
 @pytest.fixture
 def table(monkeypatch):
-    """A dict of pid -> FakeProcess that psutil appears to report."""
+    """A dict of pid -> FakeProcess that the system appears to be running."""
     processes = {}
 
     def lookup(pid):
@@ -53,13 +49,13 @@ def table(monkeypatch):
 
 
 def add(table, *processes):
-    table.update({p.pid: p for p in processes})
+    table.update({p.entry.pid: p for p in processes})
 
 
 @pytest.fixture
 def collector(table):
     add(table, FakeProcess(1, "explorer.exe", ppid=0, created=1.0))
-    collector = ProcessCollector(lambda: list(table))
+    collector = ProcessCollector(lambda: [p.entry for p in table.values()])
     assert collector.poll() == []  # processes already running are not reported
     return collector
 
@@ -131,19 +127,30 @@ def test_reused_pid_is_a_new_process(table, collector):
 
 def test_unreadable_details_become_null(table, collector):
     denied = psutil.AccessDenied(50)
+    add(table, FakeProcess(50, "secret.exe", exe=denied, cmdline=denied, username=denied))
+    [data] = collector.poll()
+    assert (data["name"], data["ppid"], data["parent_name"]) == ("secret.exe", 1, "explorer.exe")
+    details = ("exe_path", "cmdline", "user", "sha256")
+    assert all(data[field] is None for field in details)
+
+
+def test_process_that_exits_after_the_snapshot_is_still_reported(table):
+    entries = []
+    collector = ProcessCollector(lambda: entries)
+    collector.poll()
+    entries.append(ProcessEntry(50, 1, "quick.exe", 100.0))  # psutil does not know pid 50
+    [data] = collector.poll()
+    assert (data["name"], data["ppid"], data["exe_path"]) == ("quick.exe", 1, None)
+    new_event("process", "lab", "0.1.0", data)
+
+
+def test_events_are_in_start_order(table, collector):
     add(
         table,
-        FakeProcess(50, "secret.exe", ppid=denied, exe=denied, cmdline=denied, username=denied),
+        FakeProcess(60, "second.exe", created=20.0),
+        FakeProcess(61, "first.exe", created=10.0),
     )
-    [data] = collector.poll()
-    assert data.pop("name") == "secret.exe"
-    assert data.pop("pid") == 50
-    assert set(data.values()) == {None}
-
-
-def test_process_that_vanishes_is_skipped(table, collector):
-    collector._list_pids = lambda: [1, 50]
-    assert collector.poll() == []
+    assert [d["name"] for d in collector.poll()] == ["first.exe", "second.exe"]
 
 
 def test_hostile_text_still_gives_a_valid_event(table, collector):

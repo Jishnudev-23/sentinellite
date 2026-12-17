@@ -6,9 +6,7 @@ from typing import Any
 
 import psutil
 
-from agent.util import clean_text
-
-MAX_NAME = 1024
+from agent.util import MAX_NAME, clean_text
 
 
 def _all_connections() -> Iterable[Any]:

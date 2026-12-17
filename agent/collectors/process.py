@@ -1,32 +1,25 @@
 """Detects new processes by comparing snapshots of the process list."""
 
-import logging
 import shlex
 import subprocess  # noqa: S404 - only list2cmdline is used, nothing is run
 import sys
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from collections.abc import Callable
 from typing import Any
 
 import psutil
 
-from agent.util import FileHasher, clean_text
+from agent.collectors.process_list import ProcessEntry, list_processes
+from agent.util import MAX_NAME, FileHasher, clean_text
 
-log = logging.getLogger(__name__)
-
-MAX_NAME = 1024
-
-
-@dataclass(frozen=True)
-class _Known:
-    created: float
-    name: str
+Table = dict[int, ProcessEntry]
 
 
-def _read(getter: Callable[[], Any]) -> Any:
+def _read(process: psutil.Process | None, attribute: str) -> Any:
     """Read one process attribute, or None if the system will not give it."""
+    if process is None:
+        return None
     try:
-        return getter()
+        return getattr(process, attribute)()
     except (psutil.Error, OSError):
         return None
 
@@ -45,76 +38,51 @@ class ProcessCollector:
 
     event_type = "process"
 
-    def __init__(self, list_pids: Callable[[], Iterable[int]] = psutil.pids) -> None:
-        self._list_pids = list_pids
+    def __init__(self, snapshot: Callable[[], list[ProcessEntry]] = list_processes) -> None:
+        self._snapshot = snapshot
         self._hasher = FileHasher()
-        self._known: dict[int, _Known] | None = None
+        self._known: Table | None = None
 
     def poll(self) -> list[dict[str, Any]]:
-        previous = self._known or {}
-        current: dict[int, _Known] = {}
-        started: list[psutil.Process] = []
-
-        for pid in self._list_pids():
-            try:
-                process = psutil.Process(pid)
-                created = process.create_time()
-                # A pid alone is not enough: the system reuses them.
-                if pid in previous and previous[pid].created == created:
-                    current[pid] = previous[pid]
-                    continue
-                name = clean_text(process.name(), MAX_NAME)
-            except (psutil.Error, OSError) as error:
-                log.debug("pid %s could not be read: %s", pid, error)
-                continue
-            current[pid] = _Known(created, name or "unknown")
-            started.append(process)
-
-        first_poll = self._known is None
-        self._known = current
-        if first_poll:
+        previous = self._known
+        self._known = current = {entry.pid: entry for entry in self._snapshot()}
+        if previous is None:
             return []
-        return [self._describe(process, current, previous) for process in started]
+        # A pid alone is not enough to recognise a process: the system reuses them.
+        started = [
+            entry
+            for pid, entry in current.items()
+            if pid not in previous or previous[pid].created != entry.created
+        ]
+        started.sort(key=lambda entry: entry.created)
+        return [self._describe(entry, current, previous) for entry in started]
 
-    def _describe(
-        self,
-        process: psutil.Process,
-        current: dict[int, _Known],
-        previous: dict[int, _Known],
-    ) -> dict[str, Any]:
-        me = current[process.pid]
-        with process.oneshot():
-            ppid = _read(process.ppid)
-            exe_path = clean_text(_read(process.exe))
-            cmdline = clean_text(_join(_read(process.cmdline)))
-            user = clean_text(_read(process.username), MAX_NAME)
+    def _describe(self, entry: ProcessEntry, current: Table, previous: Table) -> dict[str, Any]:
+        try:
+            process = psutil.Process(entry.pid)
+        except (psutil.Error, OSError):
+            process = None  # already gone: still report what the snapshot told us
+        exe_path = clean_text(_read(process, "exe"))
         return {
-            "pid": process.pid,
-            "ppid": ppid,
-            "name": me.name,
+            "pid": entry.pid,
+            "ppid": entry.ppid,
+            "name": clean_text(entry.name, MAX_NAME) or "unknown",
             "exe_path": exe_path,
-            "cmdline": cmdline,
-            "user": user,
+            "cmdline": clean_text(_join(_read(process, "cmdline"))),
+            "user": clean_text(_read(process, "username"), MAX_NAME),
             "sha256": self._hasher.sha256(exe_path),
-            "parent_name": self._parent_name(ppid, me.created, current, previous),
+            "parent_name": self._parent_name(entry, current, previous),
         }
 
     @staticmethod
-    def _parent_name(
-        ppid: int | None,
-        child_created: float,
-        current: dict[int, _Known],
-        previous: dict[int, _Known],
-    ) -> str | None:
+    def _parent_name(child: ProcessEntry, current: Table, previous: Table) -> str | None:
         """Name the parent, even if it has exited since the previous poll.
 
         A parent cannot be younger than its child. If it looks younger, its pid was
         reused by an unrelated process, and naming that one would be wrong.
         """
-        if ppid is None:
-            return None
-        for snapshot in (current, previous):
-            parent = snapshot.get(ppid)
-            if parent and parent.created <= child_created:
-                return parent.name
+        for table in (current, previous):
+            parent = table.get(child.ppid)
+            if parent and parent.created <= child.created:
+                return clean_text(parent.name, MAX_NAME)
         return None
