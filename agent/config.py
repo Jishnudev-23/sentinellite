@@ -7,10 +7,12 @@ import tempfile
 import tomllib
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from agent.util import startup_folders
+from common.schema import HostId
 
 
 def default_host_id() -> str:
@@ -26,13 +28,22 @@ def default_watch_paths() -> list[Path]:
     return paths
 
 
+def _check_url(value: str) -> str:
+    url = urlsplit(value)
+    if url.scheme not in ("http", "https") or not url.hostname or url.path not in ("", "/"):
+        raise ValueError("must look like http://192.168.56.1:8000")
+    _ = url.port  # raises ValueError if it is not a valid port
+    return value
+
+
 class AgentConfig(BaseModel):
     # Reject unknown settings so that a typo cannot be silently ignored.
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    host_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,128}$")] = Field(
-        default_factory=default_host_id
-    )
+    host_id: HostId = Field(default_factory=default_host_id)
+    # None keeps events on this computer only.
+    server_url: Annotated[str, AfterValidator(_check_url)] | None = None
+    host_key_path: Path = Path("host.key")
     log_path: Path = Path("logs/events.jsonl")
     poll_interval: Annotated[float, Field(ge=0.1, le=60)] = 0.5
     persistence_interval: Annotated[float, Field(ge=1, le=3600)] = 10

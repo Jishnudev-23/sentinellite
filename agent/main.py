@@ -18,6 +18,7 @@ from agent.collectors.persistence import PersistenceCollector
 from agent.collectors.process import ProcessCollector
 from agent.config import AgentConfig, load_config
 from agent.event_log import EventLog
+from agent.transport import Sender
 from common.schema import Event, new_event
 
 log = logging.getLogger("agent")
@@ -44,16 +45,17 @@ def collect(collector: Collector, host_id: str) -> list[Event]:
 
 def run(
     config: AgentConfig,
+    event_log: EventLog,
     jobs: list[tuple[Collector, float]],
     stop: threading.Event,
     duration: float | None = None,
+    sender: Sender | None = None,
 ) -> int:
     """Run each (collector, seconds between polls) until stopped or out of time.
 
     Every collector has its own thread, so a slow one cannot make another miss activity.
     Returns the number of events written.
     """
-    event_log = EventLog(config.log_path)
     written = [0] * len(jobs)
 
     def work(index: int, collector: Collector, interval: float) -> None:
@@ -72,6 +74,8 @@ def run(
         threading.Thread(target=work, args=(i, *job), name=job[0].event_type, daemon=True)
         for i, job in enumerate(jobs)
     ]
+    if sender:
+        threads.append(threading.Thread(target=sender.run, args=(stop,), daemon=True))
     for thread in threads:
         thread.start()
     deadline = None if duration is None else time.monotonic() + duration
@@ -83,6 +87,9 @@ def run(
         stop.set()
         for thread in threads:
             thread.join()
+        if sender:
+            sender.try_send()  # whatever was found since the last time
+            sender.close()
     return sum(written)
 
 
@@ -107,7 +114,12 @@ def main(argv: list[str] | None = None) -> int:
         log.warning("not running as administrator: some process details will be null")
     log.info("monitoring %s, writing to %s", config.host_id, config.log_path.resolve())
     log.info("press Ctrl+C to stop")
-    files = FileCollector(config.watch_paths, ignore=[config.log_path])
+    event_log = EventLog(config.log_path)
+    sender = None
+    if config.server_url:
+        log.info("sending events to %s", config.server_url)
+        sender = Sender(config.server_url, config.host_id, config.host_key_path, event_log)
+    files = FileCollector(config.watch_paths, ignore=event_log.files())
     jobs: list[tuple[Collector, float]] = [
         (ProcessCollector(), config.poll_interval),
         (NetworkCollector(), config.poll_interval),
@@ -115,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
         (PersistenceCollector(), config.persistence_interval),
     ]
     try:
-        written = run(config, jobs, threading.Event(), args.duration)
+        written = run(config, event_log, jobs, threading.Event(), args.duration, sender)
         log.info("stopped after writing %d events", written)
     except KeyboardInterrupt:
         log.info("stopped")

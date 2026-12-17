@@ -1,0 +1,27 @@
+# Create .env first, see README.md. Start with: docker compose up --build -d
+services:
+  server:
+    build: .
+    environment:
+      SENTINEL_ENROLL_KEY: ${SENTINEL_ENROLL_KEY:?set it in .env}
+      SENTINEL_ADMIN_KEY: ${SENTINEL_ADMIN_KEY:?set it in .env}
+      SENTINEL_DATABASE_URL: sqlite:////data/sentinel.db
+    ports:
+      # This computer only by default. Set SENTINEL_BIND to its address on the lab network.
+      - "${SENTINEL_BIND:-127.0.0.1}:8000:8000"
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  data:

@@ -17,6 +17,9 @@ config.local.*
 *.db
 *.sqlite3
 *.jsonl
+*.jsonl.sent*
+*.db-shm
+*.db-wal
 logs/
 quarantine/
 evidence/
@@ -24,3 +27,4 @@ evidence/
 # Dashboard
 node_modules/
 dist/
+wheels/

@@ -1,0 +1,222 @@
+"""Server tests: enrollment, signatures, ingest and reading back."""
+
+import json
+import time
+
+import pytest
+from conftest import ADMIN_KEY, ENROLL_KEY, make_event
+
+from common.signing import (
+    ADMIN_HEADER,
+    ENROLL_HEADER,
+    HOST_HEADER,
+    SIGNATURE_HEADER,
+    TIME_HEADER,
+    sign,
+)
+from server.api import deps
+from server.config import load_settings
+from server.main import main
+
+
+def enroll(client, host_id="lab", key=ENROLL_KEY):
+    body = {"host_id": host_id, "agent_version": "0.1.0"}
+    return client.post("/enroll", json=body, headers={ENROLL_HEADER: key})
+
+
+@pytest.fixture
+def host_key(client):
+    return enroll(client).json()["host_key"]
+
+
+def post(client, key, events, host_id="lab", when=None, body=None):
+    if body is None:
+        items = [e if isinstance(e, dict) else json.loads(e.model_dump_json()) for e in events]
+        body = json.dumps({"events": items}).encode()
+    timestamp = str(int(time.time())) if when is None else when
+    headers = {
+        HOST_HEADER: host_id,
+        TIME_HEADER: timestamp,
+        SIGNATURE_HEADER: sign(key, host_id, timestamp, body),
+    }
+    return client.post("/ingest", content=body, headers=headers)
+
+
+def counts(accepted=0, duplicates=0, rejected=0):
+    return {"accepted": accepted, "duplicates": duplicates, "rejected": rejected}
+
+
+# Enrollment
+
+
+def test_enrolling_needs_the_enrollment_key(client):
+    assert enroll(client, key="wrong").status_code == 401
+    assert enroll(client, key="").status_code == 401
+    assert client.post("/enroll", json={}).status_code == 401
+
+
+def test_each_host_gets_its_own_key(client):
+    first, second = enroll(client, "a"), enroll(client, "b")
+    assert first.status_code == second.status_code == 201
+    assert first.json()["host_key"] != second.json()["host_key"]
+
+
+def test_enrolled_host_cannot_be_taken_over(client, host_key):
+    assert enroll(client).status_code == 409
+    assert post(client, host_key, []).status_code == 200
+
+
+def test_revoked_host_must_enroll_again(client, admin, host_key):
+    post(client, host_key, [make_event()])
+    assert admin.delete("/hosts/lab/key").status_code == 204
+    assert post(client, host_key, []).status_code == 401
+    new_key = enroll(client).json()["host_key"]
+    assert new_key != host_key
+    assert post(client, host_key, []).status_code == 401
+    assert post(client, new_key, []).status_code == 200
+    assert len(admin.get("/events").json()) == 1  # the old events are kept
+
+
+def test_bad_host_name_is_refused(client):
+    assert enroll(client, "bad host").status_code == 422
+
+
+# Signatures
+
+
+def test_unsigned_or_wrongly_signed_payloads_are_refused(client, admin, host_key):
+    assert client.post("/ingest", json={"events": []}).status_code == 401
+    assert post(client, "0" * 64, [make_event()]).status_code == 401
+    assert post(client, host_key, [make_event()], host_id="stranger").status_code == 401
+    assert admin.get("/events").json() == []
+
+
+def test_changed_payload_is_refused(client, host_key):
+    timestamp = str(int(time.time()))
+    headers = {
+        HOST_HEADER: "lab",
+        TIME_HEADER: timestamp,
+        SIGNATURE_HEADER: sign(host_key, "lab", timestamp, b'{"events":[]}'),
+    }
+    assert client.post("/ingest", content=b'{"events":[] }', headers=headers).status_code == 401
+    later = {**headers, TIME_HEADER: str(int(timestamp) + 1)}
+    assert client.post("/ingest", content=b'{"events":[]}', headers=later).status_code == 401
+
+
+@pytest.mark.parametrize("offset", [-301, 302])
+def test_old_and_future_payloads_are_refused(client, host_key, offset):
+    answer = post(client, host_key, [], when=str(int(time.time()) + offset))
+    assert answer.status_code == 401
+    assert "clock" in answer.json()["detail"]
+
+
+@pytest.mark.parametrize("when", ["", "soon", "-5", "1.5"])
+def test_bad_timestamp_is_refused(client, host_key, when):
+    assert post(client, host_key, [], when=when).status_code == 401
+
+
+# Ingest
+
+
+def test_events_are_stored_and_read_back_unchanged(client, admin, host_key):
+    event = make_event(path="C:\\päth <script>.exe")
+    assert post(client, host_key, [event]).json() == counts(accepted=1)
+    [stored] = admin.get("/events").json()
+    for name, value in json.loads(event.model_dump_json()).items():
+        assert stored[name] == value
+
+
+def test_repeated_events_are_stored_once(client, admin, host_key):
+    event = make_event()
+    assert post(client, host_key, [event, event]).json() == counts(accepted=1, duplicates=1)
+    assert post(client, host_key, [event]).json() == counts(duplicates=1)
+    assert len(admin.get("/events").json()) == 1
+
+
+def test_invalid_events_do_not_block_valid_ones(client, host_key):
+    batch = [{"nonsense": 1}, make_event()]
+    assert post(client, host_key, batch).json() == counts(accepted=1, rejected=1)
+
+
+def test_host_cannot_report_events_for_another(client, admin, host_key):
+    assert post(client, host_key, [make_event("other")]).json() == counts(rejected=1)
+    assert admin.get("/events").json() == []
+
+
+def test_two_hosts_may_use_the_same_event_id(client, host_key):
+    event = json.loads(make_event().model_dump_json())
+    other_key = enroll(client, "other").json()["host_key"]
+    assert post(client, host_key, [event]).json() == counts(accepted=1)
+    copy = {**event, "host_id": "other"}
+    assert post(client, other_key, [copy], host_id="other").json() == counts(accepted=1)
+
+
+@pytest.mark.parametrize(
+    "body", [b"", b"[]", b"{}", b'{"events": {}}', b"\xff", b"[" * 100_000, b'{"events": null}']
+)
+def test_malformed_payloads_are_refused(client, host_key, body):
+    assert post(client, host_key, [], body=body).status_code == 422
+
+
+def test_oversized_payloads_are_refused(client, host_key, monkeypatch):
+    too_many = b'{"events": [' + b",".join([b"1"] * 501) + b"]}"
+    assert post(client, host_key, [], body=too_many).status_code == 422
+    monkeypatch.setattr(deps, "MAX_BODY_BYTES", 10)
+    assert post(client, host_key, [make_event()]).status_code == 413
+
+
+# Reading
+
+
+@pytest.mark.parametrize(
+    ("method", "path"), [("GET", "/hosts"), ("GET", "/events"), ("DELETE", "/hosts/lab/key")]
+)
+def test_reading_needs_the_admin_key(client, host_key, method, path):
+    assert client.request(method, path).status_code == 401
+    wrong = {ADMIN_HEADER: ENROLL_KEY}
+    assert client.request(method, path, headers=wrong).status_code == 401
+
+
+def test_hosts_show_last_seen_but_never_the_key(client, admin, host_key):
+    [before] = admin.get("/hosts").json()
+    time.sleep(0.02)
+    post(client, host_key, [])  # a heartbeat
+    [after] = admin.get("/hosts").json()
+    assert after["last_seen"] > before["last_seen"]
+    assert after["last_seen"].endswith("Z")
+    assert host_key not in json.dumps(after)
+
+
+def test_events_can_be_filtered_and_paged(client, admin, host_key):
+    post(client, host_key, [make_event(size=n) for n in range(5)])
+    page = admin.get("/events", params={"limit": 2}).json()
+    assert [e["data"]["size"] for e in page] == [4, 3]
+    page = admin.get("/events", params={"limit": 2, "before_id": page[-1]["id"]}).json()
+    assert [e["data"]["size"] for e in page] == [2, 1]
+    assert admin.get("/events", params={"host_id": "other"}).json() == []
+    assert admin.get("/events", params={"event_type": "process"}).json() == []
+    assert admin.get("/events", params={"event_type": "nonsense"}).status_code == 422
+    assert admin.get("/events", params={"limit": 0}).status_code == 422
+
+
+def test_revoking_an_unknown_host_is_not_found(admin):
+    assert admin.delete("/hosts/nobody/key").status_code == 404
+
+
+# Settings
+
+
+def test_server_refuses_to_start_without_strong_keys(monkeypatch, caplog):
+    monkeypatch.delenv("SENTINEL_ENROLL_KEY", raising=False)
+    monkeypatch.setenv("SENTINEL_ADMIN_KEY", "hunter2")
+    assert main([]) == 2
+    assert "SENTINEL_ENROLL_KEY" in caplog.text
+    assert "SENTINEL_ADMIN_KEY" in caplog.text
+    assert "hunter2" not in caplog.text
+
+
+def test_settings_do_not_show_the_keys():
+    settings = load_settings({"SENTINEL_ENROLL_KEY": ENROLL_KEY, "SENTINEL_ADMIN_KEY": ADMIN_KEY})
+    assert settings.enroll_key == ENROLL_KEY
+    assert ENROLL_KEY not in repr(settings)
+    assert ADMIN_KEY not in repr(settings)

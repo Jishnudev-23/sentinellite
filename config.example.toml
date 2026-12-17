@@ -5,6 +5,13 @@
 # Name of this computer in events. Default: the computer name.
 # host_id = "lab-win11"
 
+# Address of the server. Leave it out to keep events on this computer only.
+# The first start also needs the enrollment key in the SENTINEL_ENROLL_KEY variable.
+# server_url = "http://192.168.56.1:8000"
+
+# Where this computer's own signing key is saved after enrolling. Keep it private.
+host_key_path = "host.key"
+
 # Where events are written, one JSON document per line.
 log_path = "logs/events.jsonl"
 

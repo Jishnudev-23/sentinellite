@@ -67,7 +67,7 @@ Settings are optional, see [`config.example.toml`](../config.example.toml).
 - **Linux:** cron and systemd are not monitored yet.
 - **UDP is not seen on Windows**, because the system lists no remote address for it.
 - **Direction is not recorded.** Incoming and outgoing connections look the same.
-- **The log grows without limit.** Delete it between lab sessions.
+- **Without a server the log grows without limit.** Delete it between lab sessions.
 - **Command lines are stored as they are**, including any secrets typed in them.
 
 ## Manual check: processes and network

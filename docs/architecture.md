@@ -15,6 +15,12 @@ miss activity. It wraps what they find in validated events and
 appends them to the local log (`agent/event_log.py`). A collector that fails, or an event that
 does not fit the schema, is logged and skipped so that the others keep working.
 
+## Server flow
+
+`agent/transport.py` reads the local log as a queue and posts signed batches. `server/api/deps.py`
+checks who is calling, `server/api/agents.py` validates and stores events, and
+`server/api/admin.py` reads them back. See [server and transport](server.md).
+
 ## Decisions
 
 - **Polling with psutil, not hooks or Sysmon.** It needs no driver or extra install. The cost
@@ -23,5 +29,10 @@ does not fit the schema, is logged and skipped so that the others keep working.
   schema, and one shared module is safer than two copies.
 - **Pydantic validates events.** FastAPI depends on it already, so the server gains no
   extra dependency.
-- **Dependencies are added in the phase that needs them**, pinned in `requirements.txt`.
+- **The event log is the send queue.** One file survives outages, crashes and restarts, so no
+  second store is needed.
+- **The agent sends with Python's own HTTP client** over one lasting connection. It needs no extra
+  dependency, and the agent does not keep reporting its own traffic.
+- **Dependencies are added in the phase that needs them**, pinned in
+  `requirements-agent.txt` and `requirements-server.txt`.
   Test and lint tools are in `requirements-dev.txt`.

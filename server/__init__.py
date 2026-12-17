@@ -1,1 +1,3 @@
-"""SentinelLite central server (Phase 4)."""
+"""SentinelLite central server."""
+
+__version__ = "0.1.0"

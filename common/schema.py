@@ -40,6 +40,8 @@ UtcTimestamp = Annotated[datetime, BeforeValidator(_require_iso8601), AfterValid
 Pid = Annotated[int, Field(strict=True, ge=0, le=2**32 - 1)]
 Port = Annotated[int, Field(strict=True, ge=1, le=65535)]
 FileSize = Annotated[int, Field(strict=True, ge=0)]
+HostId = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,128}$")]
+AgentVersion = Annotated[str, Field(pattern=r"^\d{1,5}\.\d{1,5}\.\d{1,5}$")]
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Name = Annotated[str, Field(min_length=1, max_length=1024)]
 LongText = Annotated[str, Field(max_length=32768)]
@@ -92,9 +94,9 @@ class NetworkData(_Model):
 
 class _EventBase(_Model):
     event_id: UUID
-    host_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,128}$")]
+    host_id: HostId
     timestamp: UtcTimestamp
-    agent_version: Annotated[str, Field(pattern=r"^\d{1,5}\.\d{1,5}\.\d{1,5}$")]
+    agent_version: AgentVersion
 
 
 class ProcessEvent(_EventBase):

@@ -24,3 +24,24 @@ jobs:
       - run: python -m ruff check .
       - run: python -m ruff format --check .
       - run: python -m pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Create throwaway keys
+        run: |
+          for name in ENROLL ADMIN; do
+            echo "SENTINEL_${name}_KEY=$(openssl rand -hex 32)"
+          done | tee .env >> "$GITHUB_ENV"
+      - run: docker compose up --build --detach --wait
+      - name: Run the agent against the container
+        run: python -m pytest tests/test_end_to_end.py
+        env:
+          SENTINEL_TEST_SERVER: http://127.0.0.1:8000
+      - if: failure()
+        run: docker compose logs

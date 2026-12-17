@@ -38,17 +38,17 @@ from whom, and where it falls short. Controls marked with a phase are **planned,
 
 | # | Threat (STRIDE) | Attacker | Mitigation | Status |
 |---|---|---|---|---|
-| T1 | Forged host or events (spoofing) | A1, A3 | API key enrollment, HMAC per payload | Phase 4 |
-| T2 | Events changed in transit (tampering) | A3 | HMAC verification | Phase 4 |
-| T3 | Old payloads replayed (tampering) | A3 | Signed timestamp window, unique `event_id` | Phase 4 |
-| T4 | Malformed or oversized events (tampering, denial of service) | A1, A3 | Strict schema with field length limits | Schema built in Phase 1; server enforcement and body size limit in Phase 4 |
+| T1 | Forged host or events (spoofing) | A1, A3 | API key enrollment, HMAC per payload, one key per host, no re-enrollment without revoking | Built |
+| T2 | Events changed in transit (tampering) | A3 | HMAC verification | Built |
+| T3 | Old payloads replayed (tampering) | A3 | Signed timestamp window, unique `event_id` | Built |
+| T4 | Malformed or oversized events (tampering, denial of service) | A1, A3 | Strict schema with field length limits | Built, with a body size limit |
 | T5 | Script injection through file names or command lines (elevation) | A1 | Escape all event text in the dashboard | Phase 6 |
 | T6 | Evidence altered or denied (repudiation) | A2 | Hashes, append-only evidence log on the server | Phase 7 |
 | T7 | Secrets exposed in command lines (disclosure) | A3 | Isolated network, synthetic lab data only, no redaction | Accepted risk |
-| T8 | Server flooded (denial of service) | A1, A3 | Rate limiting, batching | Phases 4 and 7 |
+| T8 | Server flooded (denial of service) | A1, A3 | Batching and size limits, rate limiting | Limits built; rate limiting in Phase 7 |
 | T9 | Agent stopped or modified (denial of service) | A2 | Last-seen status, self-integrity check | Phases 6 and 7 |
 | T10 | Response actions abused or misfired (elevation) | A1, A3 | `dry_run` by default, authenticated commands | Phase 7 |
-| T11 | Keys leaked through the repository (disclosure) | Anyone | Keys from environment or ignored config files | `.gitignore` built in Phase 1 |
+| T11 | Keys leaked through the repository (disclosure) | Anyone | Keys from environment or ignored config files | Built |
 
 ## Known limits
 
@@ -57,6 +57,10 @@ from whom, and where it falls short. Controls marked with a phase are **planned,
 - **No kernel component.** An administrator or rootkit can hide from or stop the agent.
 - **HMAC gives integrity, not secrecy.** Traffic is readable on the network unless TLS is
   added. This is acceptable only on an isolated lab network.
+- **Keys cross the network in the clear when used:** the enrollment key and new host key during
+  `/enroll`, and the admin key on every read. Enroll and read only on the isolated lab network.
+- **The server stores host keys readable**, because checking an HMAC needs the key itself. Protect
+  the database file.
 - **Keys on a compromised endpoint are compromised.** An attacker there can sign false
   events for that host. Per-host keys keep this from affecting other hosts.
 - **The anomaly model can be poisoned** if its baseline is recorded on an infected machine.

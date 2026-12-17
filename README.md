@@ -4,9 +4,9 @@ A small endpoint detection and response (EDR) system for learning: an agent, a s
 scores events, and a dashboard. **Run attack
 simulations and response actions only in an isolated lab VM you own.**
 
-**Status:** Phase 3 of 8. The agent records new processes, network connections, file changes and
-autostart entries to a local file.
-There is no server, detection or dashboard yet.
+**Status:** Phase 4 of 8. The agent records new processes, network connections, file changes and
+autostart entries, and sends them signed to a server that stores them.
+There is no detection or dashboard yet.
 
 ## Setup (Windows, Python 3.11 or newer)
 
@@ -23,8 +23,20 @@ In an administrator PowerShell:
 .\.venv\Scripts\python -m agent.main
 ```
 
-Events appear in `logs/events.jsonl`. See [collectors](docs/collectors.md) for settings,
+Events appear in `logs/events.jsonl`. A monitored computer needs only
+`requirements-agent.txt`. See [collectors](docs/collectors.md) for settings,
 limits and a manual check.
+
+## Run the server
+
+Copy `.env.example` to `.env`, fill in two random keys, then:
+
+```powershell
+docker compose up --build -d
+```
+
+Set `server_url` in the agent's config to send events to it.
+[Server and transport](docs/server.md) has the full steps, API and common problems.
 
 ## Checks
 
@@ -41,5 +53,6 @@ CI runs the same checks on Windows and Linux once the repository is on GitHub.
 - [Build plan](PLAN.md)
 - [Architecture](docs/architecture.md)
 - [Collectors](docs/collectors.md)
+- [Server and transport](docs/server.md)
 - [Event schema](docs/event-schema.md)
 - [Threat model](docs/threat-model.md)
