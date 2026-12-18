@@ -42,14 +42,17 @@ def server(tmp_path):
         return
     with socket.create_server(("127.0.0.1", 0)) as probe:
         port = probe.getsockname()[1]
-    env = {
-        **os.environ,
-        "SENTINEL_ENROLL_KEY": ENROLL_KEY,
-        "SENTINEL_ADMIN_KEY": ADMIN_KEY,
-        "SENTINEL_DATABASE_URL": f"sqlite:///{(tmp_path / 'test.db').as_posix()}",
-    }
+    env_file = tmp_path / "server.env"
+    env_file.write_text(
+        f"SENTINEL_ENROLL_KEY={ENROLL_KEY}\n"
+        f"SENTINEL_ADMIN_KEY={ADMIN_KEY}\n"
+        "SENTINEL_BIND=127.0.0.1\n"
+        f"SENTINEL_DATABASE_URL=sqlite:///{(tmp_path / 'test.db').as_posix()}\n"
+    )
     process = subprocess.Popen(
-        [sys.executable, "-m", "server.main", "--port", str(port)], cwd=ROOT, env=env
+        [sys.executable, "-m", "server.main", "--env-file", str(env_file), "--port", str(port)],
+        cwd=ROOT,
+        env={k: v for k, v in os.environ.items() if not k.startswith("SENTINEL_")},
     )
     try:
         yield f"http://127.0.0.1:{port}", ENROLL_KEY, ADMIN_KEY

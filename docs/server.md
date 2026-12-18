@@ -75,14 +75,14 @@ Try them in the browser at `http://127.0.0.1:8000/docs`.
 
 ## Manual check (Phase 4)
 
-On the computer that runs Docker:
+On the computer that runs the server:
 
 1. Copy `.env.example` to `.env` and fill it in. Set `SENTINEL_BIND` to this computer's address on
    the host-only network, for example `192.168.56.1`.
 2. Start the server:
 
    ```powershell
-   docker compose up --build -d
+   .\.venv\Scripts\python -m server.main
    ```
 
 On the VM, in an administrator PowerShell:
@@ -108,8 +108,14 @@ On the VM, in an administrator PowerShell:
    Invoke-RestMethod http://192.168.56.1:8000/events?event_type=process -Headers @{ 'X-Api-Key' = $key } | ForEach-Object data | Format-Table name, parent_name, user
    ```
 
-6. Test an outage: run `docker compose stop`, open Notepad again on the VM, wait 10 seconds, run
-   `docker compose start`, and repeat the query after a minute. The second Notepad is there.
+6. Test an outage: stop the server with `Ctrl+C`, open Notepad again on the VM, wait 10 seconds,
+   start the server again, and repeat the query after a minute. The second Notepad is there.
 
-Without Docker, `python -m server.main --host 192.168.56.1` does the same if both
-`SENTINEL_` keys are set as environment variables.
+With Docker, use `docker compose up --build -d`, `docker compose stop` and `docker compose start`
+instead.
+
+## Server settings
+
+The server reads its settings from `.env` in the project folder. Use `--env-file` for another file.
+Environment variables win over the file, and `--host` wins over `SENTINEL_BIND`. The file is only
+read for plain `NAME=value` lines, with or without quotes; nothing in it is run.

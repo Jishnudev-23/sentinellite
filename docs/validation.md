@@ -53,7 +53,8 @@ Each test runs alone, followed by a 20-second pause for the agent to report it, 
 up. Add `-GetPrereqs` if the VM may download what some tests need. Tests that need the internet
 fail on a host-only network. That is expected; the report shows them as not detected.
 
-Both modes save a file in `validation\results\` (ignored by git).
+Both modes save a file in `validation\results\` (ignored by git), and update it as they go. If the
+VM crashes, the results up to then are kept.
 
 ## 4. Make the report
 

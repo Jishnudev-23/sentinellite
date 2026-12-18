@@ -1,7 +1,10 @@
-"""Runs the server: python -m server.main [--host ADDRESS] [--port PORT]"""
+"""Runs the server: python -m server.main [--host ADDRESS] [--port PORT] [--env-file FILE]
+
+Settings come from environment variables, then from .env in the project folder."""
 
 import argparse
 import logging
+import os
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -17,7 +20,7 @@ from sqlalchemy.orm import Session
 from common.integrity import ROOT, code_hash
 from server import __version__
 from server.api import actions, admin, agents, alerts, dashboard
-from server.config import Settings, load_settings
+from server.config import Settings, load_settings, read_env_file
 from server.db import open_database
 from server.engine.anomaly import AnomalyMonitor
 from server.engine.detector import Detector
@@ -97,16 +100,25 @@ def expected_agent_hashes(settings: Settings) -> set[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="server", description="SentinelLite server")
-    parser.add_argument("--host", default="127.0.0.1", help="address to listen on")
+    parser.add_argument("--host", help="address to listen on (default: SENTINEL_BIND)")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--env-file", type=Path, help="settings file (default: .env)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    env_file = args.env_file or ROOT / ".env"
     try:
-        settings = load_settings()
+        # The default file is optional, but one that was asked for must be there.
+        from_file = read_env_file(env_file) if args.env_file or env_file.exists() else {}
+    except (OSError, UnicodeDecodeError) as error:
+        logging.error("cannot read %s: %s", env_file, error)
+        return 2
+    try:
+        settings = load_settings({**from_file, **os.environ})
     except ValidationError as error:
         for problem in error.errors():
             name = f"SENTINEL_{str(problem['loc'][0]).upper()}"
             logging.error("%s: %s", name, problem["msg"])
+        logging.error("set these in %s, see .env.example", env_file)
         return 2
     try:
         app = create_app(settings)
@@ -116,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.info("loaded %d rules", len(app.state.detector.rules))
     uvicorn.run(
         app,
-        host=args.host,
+        host=args.host or settings.bind,
         port=args.port,
         timeout_keep_alive=KEEP_ALIVE_SECONDS,
         server_header=False,

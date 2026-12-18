@@ -16,7 +16,7 @@ from common.signing import (
     sign,
 )
 from server.api import deps
-from server.config import load_settings
+from server.config import load_settings, read_env_file
 from server.db import open_database
 from server.main import main
 
@@ -208,10 +208,61 @@ def test_revoking_an_unknown_host_is_not_found(admin):
 # Settings
 
 
-def test_server_refuses_to_start_without_strong_keys(monkeypatch, caplog):
+@pytest.fixture
+def env_file(tmp_path):
+    """An empty settings file, so that tests never read the real .env."""
+    path = tmp_path / "test.env"
+    path.touch()
+    return path
+
+
+def test_env_file_is_read_like_compose_does(env_file):
+    env_file.write_text(
+        "# SENTINEL_BIND=1.1.1.1\n\nSENTINEL_BIND = 192.168.56.1\n"
+        "SENTINEL_ENROLL_KEY='a=b$c'\nSENTINEL_ADMIN_KEY=\"x\"\nSENTINEL_AGENT_HASHES=\nnonsense\n",
+        encoding="utf-8-sig",
+    )
+    assert read_env_file(env_file) == {
+        "SENTINEL_BIND": "192.168.56.1",
+        "SENTINEL_ENROLL_KEY": "a=b$c",
+        "SENTINEL_ADMIN_KEY": "x",
+        "SENTINEL_AGENT_HASHES": "",
+    }
+
+
+@pytest.mark.parametrize(
+    ("variable", "arguments", "address"),
+    [
+        (None, [], "192.168.56.1"),
+        ("10.0.0.1", [], "10.0.0.1"),
+        ("10.0.0.1", ["--host", "127.0.0.1"], "127.0.0.1"),  # --host wins
+    ],
+)
+def test_server_starts_from_the_env_file(monkeypatch, env_file, variable, arguments, address):
+    for name in ("ENROLL_KEY", "ADMIN_KEY", "BIND", "DATABASE_URL"):
+        monkeypatch.delenv(f"SENTINEL_{name}", raising=False)
+    if variable:
+        monkeypatch.setenv("SENTINEL_BIND", variable)
+    env_file.write_text(
+        f"SENTINEL_ENROLL_KEY={ENROLL_KEY}\nSENTINEL_ADMIN_KEY={ADMIN_KEY}\n"
+        "SENTINEL_BIND=192.168.56.1\n"
+        f"SENTINEL_DATABASE_URL=sqlite:///{env_file.with_name('test.db').as_posix()}\n"
+    )
+    started = {}
+    monkeypatch.setattr("server.main.uvicorn.run", lambda app, **options: started.update(options))
+    assert main(["--env-file", str(env_file), *arguments]) == 0
+    assert started["host"] == address
+
+
+def test_missing_env_file_is_explained(tmp_path, caplog):
+    assert main(["--env-file", str(tmp_path / "missing.env")]) == 2
+    assert "cannot read" in caplog.text
+
+
+def test_server_refuses_to_start_without_strong_keys(monkeypatch, caplog, env_file):
     monkeypatch.delenv("SENTINEL_ENROLL_KEY", raising=False)
     monkeypatch.setenv("SENTINEL_ADMIN_KEY", "hunter2")
-    assert main([]) == 2
+    assert main(["--env-file", str(env_file)]) == 2
     assert "SENTINEL_ENROLL_KEY" in caplog.text
     assert "SENTINEL_ADMIN_KEY" in caplog.text
     assert "hunter2" not in caplog.text
@@ -271,13 +322,13 @@ def test_alerts_and_rules_need_the_admin_key(client, path):
     assert client.get(path).status_code == 401
 
 
-def test_server_refuses_to_start_with_a_broken_rule(monkeypatch, caplog, tmp_path):
+def test_server_refuses_to_start_with_a_broken_rule(monkeypatch, caplog, tmp_path, env_file):
     (tmp_path / "bad.yaml").write_text("id: 1")
     monkeypatch.setenv("SENTINEL_ENROLL_KEY", ENROLL_KEY)
     monkeypatch.setenv("SENTINEL_ADMIN_KEY", ADMIN_KEY)
     monkeypatch.setenv("SENTINEL_DATABASE_URL", "sqlite://")
     monkeypatch.setenv("SENTINEL_RULES_DIR", str(tmp_path))
-    assert main([]) == 2
+    assert main(["--env-file", str(env_file)]) == 2
     assert "bad.yaml" in caplog.text
 
 

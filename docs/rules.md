@@ -66,7 +66,7 @@ response: quarantine_file       # optional: kill_process or quarantine_file
   host, and then stays quiet for the same time, so that one burst gives one alert.
 
 The server refuses to start if a rule has a mistake, such as a misspelled field or an unused
-selection. Restart it after changing rules, with `docker compose up --build -d` if you use Docker.
+selection. Restart it after changing rules. With Docker, use `docker compose up --build -d`.
 Add cases to `tests/rule_cases.yaml` and a row to the table above; the tests require both.
 
 ## Known limits

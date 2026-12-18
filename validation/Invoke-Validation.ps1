@@ -41,6 +41,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $resultsFolder = Join-Path $PSScriptRoot 'results'
+$resultPath = Join-Path $resultsFolder ('{0}-{1:yyyyMMdd-HHmmss}.json' -f $Mode.ToLower(), (Get-Date))
 
 function Test-VirtualMachine {
     $computer = Get-CimInstance Win32_ComputerSystem
@@ -89,12 +90,45 @@ function Get-UsageSummary($Samples) {
     }
 }
 
+# Called after every step, so that a crash of the VM loses only the step it happened in.
 function Save-Result($Data) {
     New-Item -ItemType Directory -Force $resultsFolder | Out-Null
-    $name = '{0}-{1:yyyyMMdd-HHmmss}.json' -f $Mode.ToLower(), (Get-Date)
-    $path = Join-Path $resultsFolder $name
-    $Data | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 $path
-    Write-Host "Saved $path"
+    $Data | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$resultPath.new"
+    Move-Item -Force "$resultPath.new" $resultPath
+}
+
+function Save-NormalResult {
+    Save-Result ([ordered]@{
+        mode  = 'normal'
+        host  = $env:COMPUTERNAME
+        start = $started.ToString('o')
+        end   = [DateTime]::UtcNow.ToString('o')
+        agent = Get-UsageSummary $samples
+    })
+}
+
+function Save-AttackResult {
+    Save-Result ([ordered]@{
+        mode  = 'attacks'
+        host  = $env:COMPUTERNAME
+        start = $started.ToString('o')
+        end   = [DateTime]::UtcNow.ToString('o')
+        tests = $tests
+        agent = Get-UsageSummary $samples
+    })
+}
+
+# The Atomic Red Team installer puts the module next to the atomics folder, where PowerShell does
+# not look by itself.
+function Import-AtomicModule {
+    $installed = Join-Path (Split-Path $AtomicsFolder -Parent) 'invoke-atomicredteam\Invoke-AtomicRedTeam.psd1'
+    if (Test-Path $installed) {
+        Import-Module $installed -Global
+    } elseif (Get-Module -ListAvailable invoke-atomicredteam) {
+        Import-Module invoke-atomicredteam -Global
+    } else {
+        throw "Invoke-AtomicRedTeam is not installed: $installed is missing. See docs/validation.md."
+    }
 }
 
 if (-not $IsWindows -and $PSVersionTable.PSEdition -eq 'Core') { throw 'Run this on Windows.' }
@@ -104,21 +138,17 @@ if (-not (Get-AgentProcess)) {
 
 if ($Mode -eq 'Normal') {
     Write-Host "Recording $Minutes minutes of normal use. Use the computer as usual; press Ctrl+C to stop early."
-    $start = [DateTime]::UtcNow
+    $started = [DateTime]::UtcNow
     $samples = @(Get-AgentSample)
     try {
-        while (([DateTime]::UtcNow - $start).TotalMinutes -lt $Minutes) {
+        while (([DateTime]::UtcNow - $started).TotalMinutes -lt $Minutes) {
             Start-Sleep -Seconds 30
             $samples += Get-AgentSample
+            Save-NormalResult
         }
     } finally {
-        Save-Result ([ordered]@{
-            mode     = 'normal'
-            host     = $env:COMPUTERNAME
-            start    = $start.ToString('o')
-            end      = [DateTime]::UtcNow.ToString('o')
-            agent    = Get-UsageSummary $samples
-        })
+        Save-NormalResult
+        Write-Host "Saved $resultPath"
     }
     return
 }
@@ -131,11 +161,10 @@ if (-not $ConfirmLabVM) {
 if (-not (Test-VirtualMachine)) {
     throw 'This computer does not look like a virtual machine, so nothing was run.'
 }
-if (-not (Get-Module -ListAvailable invoke-atomicredteam)) {
-    throw 'Invoke-AtomicRedTeam is not installed. See docs/validation.md.'
-}
-Import-Module invoke-atomicredteam
+Import-AtomicModule
 if (-not $Techniques) { $Techniques = Get-RuleTechnique }
+# "powershell -File" passes T1564.003,T1490 as one text.
+$Techniques = @($Techniques -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 $plan = foreach ($technique in $Techniques) {
     $file = Join-Path $AtomicsFolder "$technique\$technique.yaml"
@@ -184,14 +213,9 @@ foreach ($item in $plan) {
         start = $start.ToString('o'); end = $end.ToString('o'); ran = $true; note = $note
     }
     $start = $null
+    Save-AttackResult
 }
 
-Save-Result ([ordered]@{
-    mode  = 'attacks'
-    host  = $env:COMPUTERNAME
-    start = $started.ToString('o')
-    end   = [DateTime]::UtcNow.ToString('o')
-    tests = $tests
-    agent = Get-UsageSummary $samples
-})
+Save-AttackResult
+Write-Host "Saved $resultPath"
 Write-Host 'Done. Revert the VM to its snapshot when you have made the report.'

@@ -21,7 +21,7 @@ flowchart LR
         L --> T["Transport<br>HMAC-signed batches"]
         T <--> R["Response<br>dry_run by default"]
     end
-    subgraph S["Server (Docker)"]
+    subgraph S["Server"]
         I["/ingest"] --> D[("SQLite")]
         I --> E["Rules + anomaly model"]
         E --> A["Alerts, evidence log"]
@@ -40,10 +40,17 @@ signed back, tied to that request. Details in [architecture](docs/architecture.m
 
 ## Quick start (about 5 minutes)
 
-You need Docker on the computer that runs the server, and Python 3.11 or newer on the Windows VM.
+You need Python 3.11 or newer on the computer that runs the server and on the Windows VM. Docker is
+optional, see [below](#server-in-docker-optional).
 
 **1. Server.** On the server computer, in this folder:
 
+```powershell
+python -m venv .venv
+```
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements-server.txt
+```
 ```powershell
 Copy-Item .env.example .env
 ```
@@ -55,8 +62,11 @@ Put the two keys in `.env` as `SENTINEL_ENROLL_KEY` and `SENTINEL_ADMIN_KEY`, an
 `SENTINEL_BIND` to this computer's address on the lab network, for example `192.168.56.1`. Then:
 
 ```powershell
-docker compose up --build -d
+.\.venv\Scripts\python -m server.main
 ```
+
+The server reads `.env` by itself and stores its data in `sentinel.db`. Stop it with `Ctrl+C`. If
+Windows blocks a file of SQLAlchemy, see [common problems](docs/server.md#common-problems).
 
 **2. Agent.** On the VM, in a copy of this folder, in an administrator PowerShell:
 
@@ -87,6 +97,16 @@ Set-Content "$env:USERPROFILE\Downloads\report.pdf" 'MZ harmless test file'
 ```
 
 "Program disguised as another file type" appears within seconds, with a dry-run quarantine.
+
+## Server in Docker (optional)
+
+The same server, packaged to run in the background with no extra rights and a read-only file system.
+It uses the same `.env`, but keeps its data in its own Docker volume. Docker Desktop needs several
+GB of memory; on a computer with 8 GB or less that also runs the VM, use plain Python instead.
+
+```powershell
+docker compose up --build -d
+```
 
 ## Screenshots
 
