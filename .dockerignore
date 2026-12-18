@@ -1,6 +1,7 @@
 # Send only what the image needs, so that keys and logs can never end up in it
 *
 !requirements-server.txt
+!agent/**
 !common/**
 !server/**
 !rules/**

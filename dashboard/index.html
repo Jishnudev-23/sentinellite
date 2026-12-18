@@ -27,6 +27,7 @@
       <nav aria-label="Pages">
         <a href="#/alerts" data-page="alerts"><svg class="icon" aria-hidden="true"><use href="icons.svg#alert"/></svg>Alerts</a>
         <a href="#/hosts" data-page="hosts"><svg class="icon" aria-hidden="true"><use href="icons.svg#computer"/></svg>Hosts</a>
+        <a href="#/response" data-page="response"><svg class="icon" aria-hidden="true"><use href="icons.svg#shield"/></svg>Response</a>
         <a href="#/techniques" data-page="techniques"><svg class="icon" aria-hidden="true"><use href="icons.svg#target"/></svg>ATT&amp;CK</a>
       </nav>
       <span id="connection" class="status" role="status"></span>
@@ -78,7 +79,8 @@
                 <th>Status</th><th>Host</th>
                 <th class="number">Critical</th><th class="number">High</th>
                 <th class="number">Medium</th><th class="number">Low</th>
-                <th>Last seen</th><th>Enrolled</th><th>Agent</th>
+                <th>Response</th><th>Network</th><th>Agent code</th><th>Baseline</th>
+                <th>Last seen</th><th>Actions</th>
               </tr>
             </thead>
             <tbody id="host-rows"></tbody>
@@ -86,6 +88,42 @@
         </div>
         <p id="no-hosts" class="panel empty" hidden>No hosts enrolled. Start an agent with
           <code>server_url</code> set to this server.</p>
+      </main>
+
+      <main id="page-response" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Response</h1>
+            <p class="hint">Actions requested from this dashboard or by rules, and what the agents did.</p>
+          </div>
+        </div>
+        <div id="action-table" class="panel scroll">
+          <table class="records">
+            <thead>
+              <tr><th>Requested</th><th>Host</th><th>Action</th><th>Result</th><th>Alert</th></tr>
+            </thead>
+            <tbody id="action-rows"></tbody>
+          </table>
+        </div>
+        <p id="no-actions" class="panel empty" hidden>No actions requested yet.</p>
+
+        <div class="page-head section-head">
+          <div>
+            <h2>Evidence log</h2>
+            <p class="hint">Flagged and quarantined files with their hashes. Entries cannot be changed or removed,
+              and each one includes the hash of the one before.</p>
+          </div>
+          <p id="chain"></p>
+        </div>
+        <div id="evidence-table" class="panel scroll">
+          <table class="records">
+            <thead>
+              <tr><th>Recorded</th><th>Host</th><th>Entry</th><th>File</th><th>SHA-256</th></tr>
+            </thead>
+            <tbody id="evidence-rows"></tbody>
+          </table>
+        </div>
+        <p id="no-evidence" class="panel empty" hidden>No files flagged yet.</p>
       </main>
 
       <main id="page-techniques" hidden>

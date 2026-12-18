@@ -61,6 +61,9 @@ button { cursor: pointer; }
 button:hover, select:hover { border-color: var(--ink-2); }
 button.primary { border-color: #1f5fbf; background: #1f5fbf; color: #fff; }
 button.primary:hover { background: #194e9e; }
+button.danger { border-color: var(--critical); color: var(--critical); }
+button.danger:hover { background: var(--raised); }
+button.small { padding: 2px 8px; font-size: 13px; }
 
 .icon {
   width: 16px;
@@ -83,6 +86,8 @@ button.primary:hover { background: #194e9e; }
 .severity::before { border-radius: 2px; }
 .status::before { border-radius: 50%; background: var(--medium); }
 .status.on::before { background: var(--good); }
+.status.bad::before { background: var(--critical); }
+.status.neutral::before { background: var(--low); }
 
 /* Login */
 .login { display: grid; place-items: center; min-height: 100vh; padding: 16px; }
@@ -165,8 +170,9 @@ td { border-top: 1px solid var(--line); }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 .zero { color: var(--ink-2); }
 tbody tr:hover { background: var(--raised); }
-#host-table { overflow-x: auto; }
+#host-table, .scroll { overflow-x: auto; }
 .hosts td { white-space: nowrap; }
+.hosts th, .hosts td { padding: 8px 10px; }
 
 .alerts { table-layout: fixed; }
 .alerts th:nth-child(1) { width: 112px; }
@@ -204,6 +210,27 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .tree .name { font-weight: 600; }
 .tree .meta { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
 .tree code { display: block; }
+
+/* Response */
+.notice { padding: 8px 12px; border-left: 3px solid var(--low); border-radius: 0 4px 4px 0; background: var(--raised); }
+.notice.enabled { border-left-color: var(--critical); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.actions.tight { flex-wrap: nowrap; gap: 6px; margin: 0; }
+.history { margin-top: 12px; }
+.history li { padding: 8px 0; border-top: 1px solid var(--line); }
+.history .row { align-items: center; margin: 0; }
+.history .hint { font-size: 13px; }
+.history button { margin-top: 6px; }
+.result { display: block; margin-top: 2px; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.compact th, .compact td { padding: 4px 8px 4px 0; }
+.compact { margin-bottom: 6px; }
+.records td { white-space: nowrap; }
+.records td.wrap { min-width: 220px; white-space: normal; overflow-wrap: anywhere; }
+.records .time { font-variant-numeric: tabular-nums; }
+.records .hash { display: block; width: 32ch; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+.section-head { margin-top: 32px; }
+#chain { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; overflow-wrap: anywhere; }
+#chain code { font-size: 12px; }
 
 /* ATT&CK */
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink-2); font-size: 13px; }

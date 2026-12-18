@@ -1,7 +1,7 @@
 # Threat Model
 
 SentinelLite is a learning project for one isolated lab. This page states what it protects,
-from whom, and where it falls short. Controls marked with a phase are **planned, not built**.
+from whom, and where it falls short.
 
 ## System and trust boundaries
 
@@ -43,15 +43,17 @@ from whom, and where it falls short. Controls marked with a phase are **planned,
 | T3 | Old payloads replayed (tampering) | A3 | Signed timestamp window, unique `event_id` | Built |
 | T4 | Malformed or oversized events (tampering, denial of service) | A1, A3 | Strict schema with field length limits | Built, with a body size limit |
 | T5 | Script injection through file names or command lines (elevation) | A1 | Event text is added only as text, strict content security policy | Built |
-| T6 | Evidence altered or denied (repudiation) | A2 | Hashes, append-only evidence log on the server | Phase 7 |
+| T6 | Evidence altered or denied (repudiation) | A2 | Hashes, append-only and hash-chained evidence log on the server | Built |
 | T7 | Secrets exposed in command lines (disclosure) | A3 | Isolated network, synthetic lab data only, no redaction | Accepted risk |
-| T8 | Server flooded (denial of service) | A1, A3 | Batching and size limits, rate limiting | Limits built; rate limiting in Phase 7 |
-| T9 | Agent stopped or modified (denial of service) | A2 | Last-seen status, self-integrity check | Last-seen built; self-check in Phase 7 |
-| T10 | Response actions abused or misfired (elevation) | A1, A3 | `dry_run` by default, authenticated commands | Phase 7 |
+| T8 | Server flooded (denial of service) | A1, A3 | Batching and size limits, rate limiting | Built |
+| T9 | Agent stopped or modified (denial of service) | A2 | Last-seen status, self-integrity check | Built; an administrator can fake the check |
+| T10 | Response actions abused or misfired (elevation) | A1, A3 | `dry_run` by default, commands signed and tied to each request, run once, targets checked on the endpoint | Built |
 | T11 | Keys leaked through the repository (disclosure) | Anyone | Keys from environment or ignored config files | Built |
 | T12 | Event text crafted to stall rule matching (denial of service) | A1 | No regular expressions in rules, field length limits | Built |
-| T13 | Rules avoided by renaming or disguising commands | A1 | Several rules per attack stage, anomaly model | Accepted risk; model in Phase 7 |
-| T14 | Another website uses a logged-in dashboard (spoofing) | Anyone | SameSite cookie, origin check on the live feed, no framing | Built |
+| T13 | Rules avoided by renaming or disguising commands | A1 | Several rules per attack stage, anomaly model | Partly; slow attacks avoid the model |
+| T14 | Another website uses a logged-in dashboard (spoofing) | Anyone | SameSite cookie, origin check on the live feed, header required for changes, no framing | Built |
+| T15 | A stolen host key used for long (spoofing) | A2, A3 | Keys rotated every 7 days, revocation | Built |
+| T16 | Admin key guessed (spoofing) | A3 | 32+ characters, login rate limit | Built |
 
 ## Known limits
 
@@ -67,6 +69,9 @@ from whom, and where it falls short. Controls marked with a phase are **planned,
 - **Keys on a compromised endpoint are compromised.** An attacker there can sign false
   events for that host. Per-host keys keep this from affecting other hosts.
 - **The anomaly model can be poisoned** if its baseline is recorded on an infected machine.
+- **Commands are signed, not encrypted.** Someone on the network can see which actions are sent.
+- **Isolation uses the Windows Firewall**, which an administrator on the endpoint can turn off.
+- **Someone with the database file can rebuild the evidence chain.** Keep a copy of its latest hash.
 
 ## Out of scope
 

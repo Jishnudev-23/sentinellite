@@ -113,7 +113,17 @@ def test_example_config_is_valid():
     assert example == AgentConfig()
 
 
-@pytest.mark.parametrize("text", ["pol_interval = 1", "poll_interval = 0", "host_id = 'a b'", "x"])
+def test_response_actions_are_only_simulated_unless_enabled():
+    assert AgentConfig().response_mode == "dry_run"
+    assert AgentConfig(response_mode="enabled").response_mode == "enabled"
+    with pytest.raises(ValueError):
+        AgentConfig(response_mode="on")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["pol_interval = 1", "poll_interval = 0", "host_id = 'a b'", "x", "key_rotation_days = -1"],
+)
 def test_bad_settings_are_rejected(tmp_path, text):
     path = tmp_path / "config.toml"
     path.write_text(text)

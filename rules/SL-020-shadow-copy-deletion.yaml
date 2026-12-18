@@ -18,4 +18,5 @@ detection:
     name: bcdedit.exe
     cmdline|contains: ['recoveryenabled no', ignoreallfailures]
   condition: vssadmin or wmic or wbadmin or bcdedit
+response: kill_process
 false_positives: Administrators freeing disk space.

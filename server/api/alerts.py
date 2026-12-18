@@ -1,7 +1,7 @@
 """Routes used by people and the dashboard: /alerts and /rules."""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict
@@ -12,8 +12,9 @@ from server.api.admin import EventOut
 from server.api.deps import Database, require_admin
 from server.engine.rules import Rule, Severity
 from server.models import Alert
+from server.ratelimit import limit
 
-router = APIRouter(dependencies=[Depends(require_admin)])
+router = APIRouter(dependencies=[Depends(limit("admin")), Depends(require_admin)])
 
 
 class AlertOut(BaseModel):
@@ -26,6 +27,7 @@ class AlertOut(BaseModel):
     title: str
     severity: str
     techniques: list[str]
+    details: dict[str, Any] | None = None
     event: EventOut
 
 

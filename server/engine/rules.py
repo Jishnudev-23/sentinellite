@@ -17,6 +17,9 @@ from common import schema
 Data = dict[str, Any]
 Matcher = Callable[[Data], bool]
 Severity = Literal["low", "medium", "high", "critical"]
+ResponseAction = Literal["kill_process", "quarantine_file"]
+# Which events name something that the action can work on.
+RESPONSE_EVENTS = {"kill_process": {"process", "network"}, "quarantine_file": {"file", "process"}}
 
 _FIELDS = {
     "process": schema.ProcessData,
@@ -165,6 +168,8 @@ class Rule(BaseModel):
     event_type: Literal["process", "file", "persistence", "network"]
     detection: dict[str, Any]
     threshold: Threshold | None = None
+    # Requested by itself for every alert. The agent only simulates it unless enabled.
+    response: ResponseAction | None = None
     false_positives: Annotated[str, Field(min_length=1)]
 
     _match: Matcher = PrivateAttr()
@@ -184,6 +189,8 @@ class Rule(BaseModel):
         self._match = _compile_condition(condition, selections)
         if self.threshold and (self.threshold.field not in _FIELDS[self.event_type].model_fields):
             raise ValueError(f"threshold uses unknown field {self.threshold.field!r}")
+        if self.response and self.event_type not in RESPONSE_EVENTS[self.response]:
+            raise ValueError(f"{self.response} does not work on {self.event_type} events")
         return self
 
     def matches(self, event_type: str, data: Data) -> bool:

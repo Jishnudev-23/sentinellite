@@ -6,6 +6,8 @@ services:
       SENTINEL_ENROLL_KEY: ${SENTINEL_ENROLL_KEY:?set it in .env}
       SENTINEL_ADMIN_KEY: ${SENTINEL_ADMIN_KEY:?set it in .env}
       SENTINEL_DATABASE_URL: sqlite:////data/sentinel.db
+      SENTINEL_AUTO_RESPONSE: ${SENTINEL_AUTO_RESPONSE:-true}
+      SENTINEL_AGENT_HASHES: ${SENTINEL_AGENT_HASHES:-}
     ports:
       # This computer only by default. Set SENTINEL_BIND to its address on the lab network.
       - "${SENTINEL_BIND:-127.0.0.1}:8000:8000"

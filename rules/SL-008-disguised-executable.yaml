@@ -12,4 +12,5 @@ detection:
     sha256|exists: true
     path|endswith: [.txt, .pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .rtf, .csv, .jpg, .jpeg, .png, .gif, .bmp, .mp3, .mp4, .zip, .rar, .7z, .html, .log]
   condition: disguised
+response: quarantine_file
 false_positives: Very rare. A text file that happens to start with the letters "MZ".

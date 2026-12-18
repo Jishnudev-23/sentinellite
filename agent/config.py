@@ -6,7 +6,7 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
@@ -48,6 +48,13 @@ class AgentConfig(BaseModel):
     poll_interval: Annotated[float, Field(ge=0.1, le=60)] = 0.5
     persistence_interval: Annotated[float, Field(ge=1, le=3600)] = 10
     watch_paths: list[Path] = Field(default_factory=default_watch_paths)
+    # dry_run only reports what an action would do. "enabled" really does it.
+    response_mode: Literal["dry_run", "enabled"] = "dry_run"
+    quarantine_path: Path = Path("quarantine")
+    # Remembers handled commands and the firewall settings from before an isolation.
+    state_path: Path = Path("state")
+    # Get a new signing key from the server this often. 0 turns rotation off.
+    key_rotation_days: Annotated[float, Field(ge=0, le=365)] = 7
 
 
 def load_config(path: Path | None) -> AgentConfig:

@@ -49,6 +49,7 @@ detection:
     parent_name: ourtool.exe
   condition: selection and not admin_script
 false_positives: When this is harmless.
+response: quarantine_file       # optional: kill_process or quarantine_file
 ```
 
 - **Fields** are those of the [event schema](event-schema.md). Upper and lower case are the same.
@@ -59,6 +60,8 @@ false_positives: When this is harmless.
   `null`, the excluded part does not match, so the rule can still fire.
 - **Regular expressions are not supported.** Attackers choose the text being checked, and some
   patterns can be made to run for minutes.
+- **`response`** asks the agent for that action on every alert, which it only simulates unless
+  enabled. SL-008 quarantines and SL-020 ends the process. See [response actions](response.md).
 - **`threshold`** alerts only after `count` different values of `field` within `seconds` on one
   host, and then stays quiet for the same time, so that one burst gives one alert.
 

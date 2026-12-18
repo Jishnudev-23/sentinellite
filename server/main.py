@@ -11,14 +11,20 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from common.integrity import ROOT, code_hash
 from server import __version__
-from server.api import admin, agents, alerts, dashboard
+from server.api import actions, admin, agents, alerts, dashboard
 from server.config import Settings, load_settings
 from server.db import open_database
+from server.engine.anomaly import AnomalyMonitor
 from server.engine.detector import Detector
 from server.engine.rules import RuleError, load_rules
 from server.live import Broadcaster
+from server.models import Baseline
+from server.ratelimit import make_limiters
 from server.sessions import Sessions
 
 # Longer than the agent's heartbeat, so that it can keep using one connection.
@@ -42,7 +48,15 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.broadcaster = Broadcaster()
     app.state.sessions = Sessions()
     app.state.engine = open_database(settings.database_url)
+    app.state.limiters = make_limiters()
+    app.state.agent_hashes = expected_agent_hashes(settings)
+    app.state.anomaly = AnomalyMonitor()
+    with Session(app.state.engine) as session:
+        for baseline in session.scalars(select(Baseline)):
+            app.state.anomaly.set_model(baseline.host_id, baseline.model)
     app.include_router(agents.router)
+    app.include_router(actions.agent_router)
+    app.include_router(actions.admin_router)
     app.include_router(admin.router)
     app.include_router(alerts.router)
     app.include_router(dashboard.router)
@@ -71,6 +85,14 @@ def create_app(settings: Settings) -> FastAPI:
         return {"status": "ok"}
 
     return app
+
+
+def expected_agent_hashes(settings: Settings) -> set[str]:
+    """The agent code the server has itself, plus any versions named in the settings."""
+    hashes = {h.strip().lower() for h in settings.agent_hashes.split(",") if h.strip()}
+    if (ROOT / "agent").is_dir():
+        hashes.add(code_hash(ROOT))
+    return hashes
 
 
 def main(argv: list[str] | None = None) -> int:

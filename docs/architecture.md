@@ -6,7 +6,7 @@
 | `agent/` | Collects events, sends them, runs response actions | Phases 2, 3, 4, 7 |
 | `server/` | Receives, stores and scores events | Phases 4, 5, 7 |
 | `rules/` | YAML detection rules | Phase 5 |
-| `dashboard/` | Alerts, hosts and process tree | Phase 6 |
+| `dashboard/` | Alerts, hosts, process tree, response | Phases 6, 7 |
 
 ## Agent flow
 
@@ -30,6 +30,14 @@ neither can exist without the other. See [detection rules](rules.md).
 The server serves the files in `dashboard/`. `server/live.py` passes each stored alert to open pages,
 and `server/engine/tree.py` rebuilds process trees. See [dashboard](dashboard.md).
 
+## Response
+
+After sending events, the agent fetches commands from the server (`server/api/actions.py`) and runs
+them through `agent/response.py`, which checks each target and only simulates unless enabled.
+`server/evidence.py` keeps the evidence log, `server/engine/anomaly.py` the anomaly model,
+`server/ratelimit.py` the rate limits, and `common/integrity.py` the agent's code fingerprint. See
+[response actions](response.md) and [anomaly detection](anomaly.md).
+
 ## Decisions
 
 - **Polling with psutil, not hooks or Sysmon.** It needs no driver or extra install. The cost
@@ -47,6 +55,12 @@ and `server/engine/tree.py` rebuilds process trees. See [dashboard](dashboard.md
   stall the server. Importing Sigma rules is a stretch goal.
 - **Plain JavaScript instead of React.** Three pages do not need a framework, and there is no build
   step, Node.js or extra set of dependencies to keep safe.
+- **The agent fetches commands instead of listening for them.** It opens no port, and works
+  behind NAT and the isolation firewall rules.
+- **Own small Isolation Forest instead of scikit-learn**, which Smart App Control blocks. About
+  220 lines, with no new dependency.
+- **No database migration tool.** New columns may be empty, and `server/db.py` adds them to an
+  older database when the server starts.
 - **Dependencies are added in the phase that needs them**, pinned in
   `requirements-agent.txt` and `requirements-server.txt`.
   Test and lint tools are in `requirements-dev.txt`.

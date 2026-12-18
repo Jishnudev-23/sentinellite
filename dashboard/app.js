@@ -22,6 +22,7 @@ const state = {
   rules: new Map(),
   page: "",
   unseen: 0,
+  history: [], // response actions of the open alert
 };
 
 /** Create an element. Children are elements or text, and text is never parsed as HTML. */
@@ -45,7 +46,7 @@ function icon(name) {
 }
 
 const capital = (word) => word[0].toUpperCase() + word.slice(1);
-const plural = (count, word) => `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`;
+const plural = (count, word, many = `${word}s`) => `${count.toLocaleString()} ${count === 1 ? word : many}`;
 const sum = (counts) => SEVERITIES.reduce((total, name) => total + (counts[name] ?? 0), 0);
 
 // Talking to the server
@@ -53,11 +54,25 @@ const sum = (counts) => SEVERITIES.reduce((total, name) => total + (counts[name]
 class LoggedOut extends Error {}
 
 async function request(path, options = {}) {
-  const response = await fetch(path, options);
+  // The server accepts changes from a browser only with this header, which other websites
+  // cannot add.
+  const headers = { "X-Dashboard": "1", ...options.headers };
+  const response = await fetch(path, { ...options, headers });
   if (response.status === 401) throw new LoggedOut();
-  if (!response.ok) throw new Error(`The server answered ${response.status}`);
+  if (!response.ok) {
+    const answer = await response.json().catch(() => ({}));
+    const detail = typeof answer.detail === "string" ? capital(answer.detail) : null;
+    throw new Error(detail ?? `The server answered ${response.status}`);
+  }
   return response.status === 204 ? null : response.json();
 }
+
+const send = (path, body) =>
+  request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  });
 
 /** Run a task and show what went wrong, if anything. */
 async function attempt(task) {
@@ -74,6 +89,21 @@ async function attempt(task) {
   }
 }
 
+/** Run something the user asked for, and say so if it did not work. */
+async function act(task) {
+  try {
+    await task();
+    $("problem").hidden = true;
+  } catch (error) {
+    if (error instanceof LoggedOut) {
+      showLogin();
+    } else {
+      $("problem").textContent = `That did not work. ${error.message}`;
+      $("problem").hidden = false;
+    }
+  }
+}
+
 // Login
 
 function showLogin() {
@@ -82,7 +112,8 @@ function showLogin() {
   state.rows.clear();
   state.selected = null;
   state.page = "";
-  for (const id of ["alert-rows", "host-rows", "detail", "heatmap", "summary"]) $(id).replaceChildren();
+  const filled = ["alert-rows", "host-rows", "detail", "heatmap", "summary", "action-rows", "evidence-rows"];
+  for (const id of filled) $(id).replaceChildren();
   $("app").hidden = true;
   $("login").hidden = false;
   $("key").focus();
@@ -154,6 +185,8 @@ const live = {
         attempt(loadAlerts);
       } else if (message.type === "alert") {
         receive(message.alert);
+      } else if (message.type === "command") {
+        receiveCommand(message.command);
       }
     };
     socket.onclose = () => {
@@ -207,6 +240,23 @@ function receive(alert) {
   }
 }
 
+let responseReload = 0;
+
+function receiveCommand(command) {
+  if (state.page === "alerts" && command.alert_id !== null && command.alert_id === state.selected) {
+    const others = state.history.filter((item) => item.id !== command.id);
+    state.history = [command, ...others].sort((a, b) => b.id - a.id);
+    showHistory();
+  } else if (state.page === "response") {
+    clearTimeout(responseReload); // several often arrive together
+    responseReload = setTimeout(() => attempt(loadResponse), 500);
+  }
+  if (["done", "refused", "failed", "dry_run"].includes(command.status)) {
+    const name = ACTION_NAMES[command.action] ?? command.action;
+    $("announcer").textContent = `${name} on ${command.host_id}: ${STATUS_NAMES[command.status]}`;
+  }
+}
+
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
     state.unseen = 0;
@@ -226,7 +276,7 @@ const time = (text) =>
 
 function ago(text) {
   const minutes = Math.floor((Date.now() - new Date(text)) / 60_000);
-  if (minutes < 1) return "Less than a minute ago";
+  if (minutes < 1) return "Just now";
   if (minutes < 60) return `${minutes} min ago`;
   return time(text);
 }
@@ -395,6 +445,23 @@ const RESPONSE = {
   ],
 };
 
+const ANOMALY = {
+  description:
+    "In one minute this host started processes, wrote files or opened connections far more than in its baseline.",
+  steps: [
+    "Look at the host's other alerts and events around that minute.",
+    "Check whether a backup, update, installation or scan was running.",
+    "If it cannot be explained, isolate the host and keep it powered on for investigation.",
+  ],
+  falsePositives: "Backups, updates, installations and builds, if they were not part of the baseline.",
+};
+
+const ACTIVITY_NAMES = {
+  process_starts: "Processes started",
+  file_writes: "Files written",
+  new_connections: "New connections",
+};
+
 const FIELD_NAMES = {
   pid: "Process ID",
   ppid: "Parent process ID",
@@ -435,10 +502,15 @@ async function showDetail(id) {
   }
   if (state.selected !== id) return; // another alert was opened meanwhile
   const rule = state.rules.get(alert.rule_id);
+  const anomaly = alert.details ? alert.details : null;
+  const description = rule?.description ?? (anomaly ? ANOMALY.description : null);
+  const falsePositives = rule?.false_positives ?? (anomaly ? ANOMALY.falsePositives : null);
+  const steps = anomaly ? ANOMALY.steps : RESPONSE[alert.event.event_type];
 
   const { event } = alert;
   const section = (title, ...content) => [element("h3", {}, title), ...content];
 
+  state.history = [];
   $("detail").scrollTop = 0;
   $("detail").replaceChildren(
     element(
@@ -448,15 +520,16 @@ async function showDetail(id) {
       element("a", { href: "#/alerts" }, "Close"),
     ),
     element("h2", {}, alert.title),
-    rule ? element("p", { className: "hint" }, rule.description) : "",
-    element("code", { className: "command about" }, subject(event)),
+    description ? element("p", { className: "hint" }, description) : "",
+    anomaly ? "" : element("code", { className: "command about" }, subject(event)),
+    ...(anomaly ? section("Why this is unusual", anomalyTable(anomaly)) : []),
     ...section(
       "Overview",
       factsList([
         ["Host", alert.host_id],
         ["Time", time(event.timestamp)],
-        ["Rule", alert.rule_id],
-        ["ATT&CK", alert.techniques.join(", ")],
+        ["Rule", anomaly ? "Anomaly model" : alert.rule_id],
+        ["ATT&CK", alert.techniques.join(", ") || "None"],
       ]),
     ),
     ...section(
@@ -471,15 +544,209 @@ async function showDetail(id) {
     ),
     ...section(
       "Recommended response",
-      element("ol", {}, ...RESPONSE[event.event_type].map((step) => element("li", {}, step))),
+      element("ol", {}, ...steps.map((step) => element("li", {}, step))),
     ),
-    ...(rule ? section("Known false positives", element("p", {}, rule.false_positives)) : []),
+    ...section("Response actions", responsePanel(alert)),
+    ...(falsePositives ? section("Known false positives", element("p", {}, falsePositives)) : []),
     ...section(
-      "Event data",
+      anomaly ? "Last event of that minute" : "Event data",
       factsList(
         Object.entries(event.data).map(([name, value]) => [FIELD_NAMES[name] ?? name, value ?? "Unknown"]),
       ),
     ),
+  );
+  await loadHistory(id);
+}
+
+function anomalyTable(details) {
+  const rows = Object.entries(details.counts).map(([name, count]) =>
+    element(
+      "tr",
+      {},
+      element("td", {}, ACTIVITY_NAMES[name] ?? name),
+      element("td", { className: "number" }, count.toLocaleString()),
+      element("td", { className: "number" }, Math.round(details.usual[name]).toLocaleString()),
+    ),
+  );
+  const reason =
+    details.reason === "far above the baseline"
+      ? "At least one count is far above anything in the baseline."
+      : "This combination of counts did not occur in the baseline.";
+  return element(
+    "div",
+    {},
+    element(
+      "table",
+      { className: "compact" },
+      element(
+        "thead",
+        {},
+        element(
+          "tr",
+          {},
+          element("th", {}, `Minute from ${time(details.minute)}`),
+          element("th", { className: "number" }, "This minute"),
+          element("th", { className: "number" }, "Busy normal minute"),
+        ),
+      ),
+      element("tbody", {}, ...rows),
+    ),
+    element(
+      "p",
+      { className: "hint" },
+      `${reason} Unusualness score ${details.score} (alerts from ${details.threshold}, on a scale of 0 to 1).`,
+    ),
+  );
+}
+
+// Response actions
+
+const ACTION_NAMES = {
+  kill_process: "End process",
+  quarantine_file: "Quarantine file",
+  restore_file: "Restore file",
+  isolate_host: "Isolate host",
+  release_host: "Release host",
+  rotate_key: "New host key",
+};
+
+const STATUS_NAMES = {
+  pending: "Waiting for the agent",
+  sent: "Sent to the agent",
+  dry_run: "Dry run, nothing changed",
+  done: "Done",
+  refused: "Refused by the agent",
+  failed: "Failed",
+};
+
+const STATUS_TONES = { done: "on", refused: "bad", failed: "bad", dry_run: "neutral" };
+
+/** What an action works on, in words. */
+function target(command) {
+  const values = command.arguments;
+  if (command.action === "kill_process") return `${values.name} (process ID ${values.pid})`;
+  if (command.action === "quarantine_file") return values.path;
+  if (command.action === "restore_file") return `Quarantine item ${values.item}`;
+  return command.host_id;
+}
+
+function statusMark(command) {
+  const tone = STATUS_TONES[command.status] ?? "";
+  return element("span", { className: `status ${tone}` }, STATUS_NAMES[command.status] ?? command.status);
+}
+
+/** What the agent of this alert's host could do about it. */
+function possibleActions(alert, host) {
+  const { event } = alert;
+  const data = event.data;
+  const found = [];
+  if (!alert.details) {
+    const process =
+      event.event_type === "process"
+        ? data.name
+        : event.event_type === "network" && data.pid !== null
+          ? data.process_name
+          : null;
+    if (process) found.push(["kill_process", `End ${process} (process ID ${data.pid})`]);
+    const file =
+      event.event_type === "file" && data.action !== "delete"
+        ? data.path
+        : event.event_type === "process"
+          ? data.exe_path
+          : null;
+    if (file) found.push(["quarantine_file", `Move ${file} to quarantine`]);
+  }
+  if (host?.isolated) found.push(["release_host", `Release ${alert.host_id} from isolation`]);
+  else found.push(["isolate_host", `Cut ${alert.host_id} off from every address except this server`]);
+  return found;
+}
+
+function modeNotice(host) {
+  if (host?.response_mode === "enabled") {
+    return element(
+      "p",
+      { className: "notice enabled" },
+      "Response actions are enabled on this host. They really run.",
+    );
+  }
+  if (host?.response_mode === "dry_run") {
+    return element(
+      "p",
+      { className: "notice" },
+      "This host is in dry run: the agent checks each action and reports what it would do, but changes nothing.",
+    );
+  }
+  return element("p", { className: "notice" }, "This host has not reported its response mode yet.");
+}
+
+function responsePanel(alert) {
+  const host = state.hosts.find((item) => item.host_id === alert.host_id);
+  const buttons = possibleActions(alert, host).map(([action, explanation]) => {
+    const button = element(
+      "button",
+      { type: "button", className: action === "release_host" ? "" : "danger" },
+      ACTION_NAMES[action],
+    );
+    button.addEventListener("click", () => {
+      const dry = host?.response_mode === "enabled" ? "" : "\n\nThe host is in dry run, so nothing will change.";
+      if (!confirm(`${explanation}?${dry}`)) return;
+      act(async () => {
+        const command = await send("/actions", { action, alert_id: alert.id });
+        receiveCommand(command);
+      });
+    });
+    return button;
+  });
+  return element(
+    "div",
+    {},
+    modeNotice(host),
+    element("div", { className: "actions" }, ...buttons),
+    element("ul", { id: "history", className: "history" }),
+  );
+}
+
+async function loadHistory(id) {
+  const commands = await request(`/actions?${query({ alert_id: id })}`);
+  if (state.selected !== id) return;
+  state.history = commands;
+  showHistory();
+}
+
+function showHistory() {
+  const list = $("history");
+  if (!list) return;
+  if (!state.history.length) {
+    list.replaceChildren(element("li", { className: "hint" }, "No actions requested for this alert."));
+    return;
+  }
+  list.replaceChildren(
+    ...state.history.map((command) => {
+      const restore =
+        command.action === "quarantine_file" && command.status === "done"
+          ? element("button", { type: "button" }, "Restore file")
+          : null;
+      restore?.addEventListener("click", () => {
+        if (!confirm(`Put ${command.arguments.path} back where it was?`)) return;
+        act(async () => {
+          const wanted = { action: "restore_file", alert_id: command.alert_id, item: command.id };
+          receiveCommand(await send("/actions", wanted));
+        });
+      });
+      return element(
+        "li",
+        {},
+        element(
+          "div",
+          { className: "row" },
+          element("strong", {}, ACTION_NAMES[command.action] ?? command.action),
+          statusMark(command),
+        ),
+        element("p", { className: "hint" }, `${time(command.created_at)} · requested by ${command.requested_by}`),
+        command.detail ? element("p", { className: "result" }, command.detail) : null,
+        restore,
+      );
+    }),
   );
 }
 
@@ -536,14 +803,34 @@ async function loadHosts() {
   $("host-rows").replaceChildren(...hosts.map((host, index) => hostRow(host, counts[index])));
 }
 
+const INTEGRITY = {
+  verified: ["Verified", "on", "The agent's code is the same as the server's copy."],
+  differs: ["Differs", "bad", "The agent's code is not a version this server knows. It may have been changed."],
+  unknown: ["Not reported", "neutral", "The agent has not reported a fingerprint of its code."],
+};
+
 function hostRow(host, counts) {
-  const name = element("a", { href: "#/alerts", title: "Show its alerts" }, host.host_id);
+  const title = `Show its alerts. Enrolled ${time(host.enrolled_at)}.`;
+  const name = element("a", { href: "#/alerts", title }, host.host_id);
   name.addEventListener("click", () => {
     state.host = host.host_id;
     state.severity = "";
     attempt(loadAlerts);
   });
   const status = host.online ? "Online" : "Offline";
+  const mode = { enabled: "Enabled", dry_run: "Dry run" }[host.response_mode] ?? "Not reported";
+  const network =
+    host.isolated === true
+      ? element("span", { className: "status bad" }, "Isolated")
+      : element("span", { className: "status on" }, "Connected");
+  const [check, tone, explanation] = INTEGRITY[host.integrity] ?? INTEGRITY.unknown;
+  const baseline = host.baseline_trained_at
+    ? element(
+        "span",
+        { title: `Trained ${time(host.baseline_trained_at)}` },
+        `${plural(host.baseline_minutes, "minute")}`,
+      )
+    : element("span", { className: "zero" }, "Not trained");
   return element(
     "tr",
     {},
@@ -553,9 +840,53 @@ function hostRow(host, counts) {
       const count = counts[severity] ?? 0;
       return element("td", { className: count ? "number" : "number zero" }, count.toLocaleString());
     }),
+    element("td", {}, mode),
+    element("td", {}, host.isolated === null ? element("span", { className: "zero" }, "Unknown") : network),
+    element(
+      "td",
+      { title: explanation },
+      element("span", { className: `status ${tone}` }, check),
+      element("span", { className: "result" }, `Version ${host.agent_version}`),
+    ),
+    element("td", {}, baseline),
     element("td", { title: time(host.last_seen) }, ago(host.last_seen)),
-    element("td", {}, time(host.enrolled_at)),
-    element("td", {}, host.agent_version),
+    element("td", {}, hostActions(host)),
+  );
+}
+
+function hostActions(host) {
+  const button = (label, question, task) => {
+    const item = element("button", { type: "button", className: "small" }, label);
+    item.addEventListener("click", () => {
+      if (confirm(question)) act(async () => {
+        await task();
+        await loadHosts();
+      });
+    });
+    return item;
+  };
+  const isolation = host.isolated
+    ? button("Release", `Release ${host.host_id} from isolation?`, () =>
+        send("/actions", { action: "release_host", host_id: host.host_id }),
+      )
+    : button(
+        "Isolate",
+        `Cut ${host.host_id} off from every address except this server?` +
+          (host.response_mode === "enabled" ? "" : "\n\nThe host is in dry run, so nothing will change."),
+        () => send("/actions", { action: "isolate_host", host_id: host.host_id }),
+      );
+  return element(
+    "div",
+    { className: "actions tight" },
+    button(
+      host.baseline_trained_at ? "Retrain" : "Train baseline",
+      `Train the anomaly model of ${host.host_id} on its last 24 hours?\n\nEverything it did in that time will count as normal.`,
+      () => send(`/hosts/${encodeURIComponent(host.host_id)}/baseline?hours=24`),
+    ),
+    isolation,
+    button("New key", `Give ${host.host_id} a new signing key the next time it reports?`, () =>
+      send("/actions", { action: "rotate_key", host_id: host.host_id }),
+    ),
   );
 }
 
@@ -606,9 +937,84 @@ function techniqueCell(technique) {
   );
 }
 
+// Response page
+
+const EVIDENCE_KINDS = { flagged: "Flagged", quarantined: "Quarantined", restored: "Restored" };
+
+async function loadResponse() {
+  const [commands, evidence, chain] = await Promise.all([
+    request(`/actions?${query({ limit: PAGE_SIZE })}`),
+    request(`/evidence?${query({ limit: PAGE_SIZE })}`),
+    request("/evidence/verify"),
+  ]);
+  $("action-table").hidden = commands.length === 0;
+  $("no-actions").hidden = commands.length > 0;
+  $("action-rows").replaceChildren(...commands.map(actionRow));
+  $("evidence-table").hidden = evidence.length === 0;
+  $("no-evidence").hidden = evidence.length > 0;
+  $("evidence-rows").replaceChildren(...evidence.map(evidenceRow));
+  $("chain").replaceChildren(
+    chain.valid
+      ? element("span", { className: "status on" }, `Chain intact, ${plural(chain.entries, "entry", "entries")}`)
+      : element("span", { className: "status bad" }, `Chain broken at entry ${chain.first_bad_id}`),
+    chain.head ? element("span", { className: "hint" }, ` · Latest hash `, element("code", {}, chain.head)) : null,
+  );
+}
+
+function actionRow(command) {
+  const alert = command.alert_id
+    ? element("a", { href: `#/alerts/${command.alert_id}` }, `Alert ${command.alert_id}`)
+    : "None";
+  return element(
+    "tr",
+    {},
+    element(
+      "td",
+      {},
+      element("span", { className: "time" }, time(command.created_at)),
+      element("span", { className: "result" }, `By ${command.requested_by}`),
+    ),
+    element("td", {}, command.host_id),
+    element(
+      "td",
+      { className: "wrap" },
+      ACTION_NAMES[command.action] ?? command.action,
+      element("span", { className: "result" }, target(command)),
+    ),
+    element(
+      "td",
+      { className: "wrap" },
+      statusMark(command),
+      command.detail ? element("span", { className: "result" }, command.detail) : null,
+    ),
+    element("td", {}, alert),
+  );
+}
+
+function evidenceRow(entry) {
+  return element(
+    "tr",
+    {},
+    element("td", { className: "time" }, time(entry.recorded_at)),
+    element("td", {}, entry.host_id),
+    element("td", {}, EVIDENCE_KINDS[entry.kind] ?? entry.kind),
+    element("td", { className: "wrap" }, entry.path, element("span", { className: "result" }, entry.note)),
+    element(
+      "td",
+      {},
+      entry.sha256 ? element("code", { className: "hash" }, entry.sha256) : element("span", { className: "zero" }, "Not hashed"),
+    ),
+  );
+}
+
 // Pages
 
-const pages = { alerts: loadOverview, hosts: loadHosts, techniques: loadTechniques };
+const pages = {
+  alerts: loadOverview,
+  hosts: loadHosts,
+  response: loadResponse,
+  techniques: loadTechniques,
+};
 
 async function route() {
   const [, name, id] = location.hash.split("/");

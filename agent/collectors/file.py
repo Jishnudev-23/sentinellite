@@ -79,11 +79,14 @@ class FileCollector:
         self,
         folders: Iterable[Path],
         ignore: Iterable[Path] = (),
+        ignore_folders: Iterable[Path] = (),
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         # The agent's own log must be ignored: each event written to a watched folder
         # would otherwise cause the next one, forever.
         self._ignore = {_normal(path) for path in ignore}
+        # Also the agent's own folders, such as quarantine, wherever they are.
+        self._ignore_folders = tuple(_normal(folder) + os.sep for folder in ignore_folders)
         self._clock = clock
         self._hasher = FileHasher()
         self._lock = threading.Lock()
@@ -102,7 +105,8 @@ class FileCollector:
 
     def record(self, path: str, action: str) -> None:
         """Note one change. Called from the watcher threads."""
-        if _normal(path) in self._ignore:
+        normal = _normal(path)
+        if normal in self._ignore or normal.startswith(self._ignore_folders):
             return
         now = self._clock()
         with self._lock:

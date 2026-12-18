@@ -19,9 +19,10 @@ Once everything is sent, a log over 20 MB is emptied.
 |---|---|---|
 | `SENTINEL_ENROLL_KEY` | Server, and an agent on its first start | Enrolling a new host |
 | Host key (`host.key`) | One agent and the server | Signing that host's events |
-| `SENTINEL_ADMIN_KEY` | Server and you, never an endpoint | Reading hosts and events, revoking keys |
+| `SENTINEL_ADMIN_KEY` | Server and you, never an endpoint | Reading hosts and events, revoking keys, response actions |
 
-The server refuses to start if its two keys are missing or shorter than 32 characters.
+The server refuses to start if its two keys are missing or shorter than 32 characters. Host keys
+are replaced every 7 days; see [response actions and hardening](response.md#hardening).
 
 ## Signature
 
@@ -39,7 +40,7 @@ The server refuses to start if its two keys are missing or shorter than 32 chara
 |---|---|---|
 | `POST /enroll` | `X-Enroll-Key` | `{"host_id", "agent_version"}` returns `{"host_key"}`. 409 if already enrolled |
 | `POST /ingest` | Signature | `{"events": [...]}`, at most 500 events and 4 MB. Returns accepted, duplicate and rejected counts |
-| `GET /hosts` | `X-Api-Key` | Hosts with last-seen times |
+| `GET /hosts` | `X-Api-Key` | Hosts with last-seen times, response mode, isolation, code check and baseline |
 | `GET /events` | `X-Api-Key` | Newest first. Optional `host_id`, `event_type`, `limit`, `before_id` |
 | `GET /alerts` | `X-Api-Key` | Newest first, with the event. Optional `host_id`, `severity`, `rule_id`, `limit`, `before_id` |
 | `GET /rules` | `X-Api-Key` | The loaded detection rules |
@@ -48,6 +49,8 @@ The server refuses to start if its two keys are missing or shorter than 32 chara
 | `POST /login`, `POST /logout` | Admin key | Gives or ends a [dashboard](dashboard.md) cookie, accepted in place of `X-Api-Key` |
 | `WebSocket /live` | Cookie | New alerts as they happen |
 | `DELETE /hosts/{host_id}/key` | `X-Api-Key` | Revoke a host's key so that it can enroll again |
+| `POST /hosts/{host_id}/baseline`, `DELETE ...` | `X-Api-Key` | Train or remove the [anomaly model](anomaly.md) |
+| `POST /commands`, `POST /rotate-key`, `/actions`, `/evidence` | | See [response actions](response.md#api) |
 | `GET /health` | None | Is the server running? |
 
 Try them in the browser at `http://127.0.0.1:8000/docs`.
@@ -59,6 +62,7 @@ Try them in the browser at `http://127.0.0.1:8000/docs`.
 | `signing time is too far from the server's clock` | Reverting a VM snapshot also reverts its clock. Correct the VM's time |
 | `host is already enrolled` | `host.key` was lost, for example by reverting a snapshot. Revoke the host's key, then restart the agent |
 | `unknown host or wrong signature` | The server's database was deleted or the key was revoked. Delete `host.key` on the agent and enroll again |
+| `too many requests` | Over a [rate limit](response.md#hardening). Wait the seconds in `Retry-After` |
 | `cannot reach` | Check the address, `SENTINEL_BIND`, and that the server's firewall allows port 8000 from the lab network |
 | `An Application Control policy has blocked this file` | Windows Smart App Control blocks SQLAlchemy's compiled files. Leave it on, and use the pure-Python build below |
 

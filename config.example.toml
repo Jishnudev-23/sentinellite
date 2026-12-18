@@ -24,3 +24,17 @@ persistence_interval = 10
 # Folders to watch, including their subfolders. Use single quotes around Windows paths.
 # Default: Downloads, Temp and the Startup folders.
 # watch_paths = ['C:\Users\student\Downloads', 'C:\Users\student\AppData\Local\Temp']
+
+# Response actions (end a process, quarantine a file, isolate the host). dry_run checks and
+# reports what would be done but changes nothing. Set "enabled" only in a lab VM, and test
+# isolation there first: it blocks all traffic except to the server.
+response_mode = "dry_run"
+
+# Where quarantined files are kept, readable only by administrators and the agent's account.
+quarantine_path = "quarantine"
+
+# Where the agent remembers handled commands and the firewall settings before isolation.
+state_path = "state"
+
+# Days between new signing keys from the server. 0 turns rotation off.
+key_rotation_days = 7

@@ -24,10 +24,11 @@ from server.api.deps import Database, is_admin_key, require_admin
 from server.engine.attack import TACTICS, TECHNIQUES
 from server.engine.tree import Start, build_tree
 from server.models import Alert, StoredEvent
+from server.ratelimit import limit
 from server.sessions import COOKIE, LIFETIME_SECONDS
 
 router = APIRouter()
-protected = APIRouter(dependencies=[Depends(require_admin)])
+protected = APIRouter(dependencies=[Depends(limit("admin")), Depends(require_admin)])
 
 PING_SECONDS = 30
 POLICY_VIOLATION = 1008
@@ -45,7 +46,7 @@ class Login(BaseModel):
 SessionCookie = Annotated[str | None, Cookie(alias=COOKIE)]
 
 
-@router.post("/login", status_code=204)
+@router.post("/login", status_code=204, dependencies=[Depends(limit("login"))])
 def login(login: Login, request: Request, response: Response) -> None:
     """Swap the admin key for a cookie, because browsers cannot add headers to WebSockets."""
     if not is_admin_key(request, login.key):

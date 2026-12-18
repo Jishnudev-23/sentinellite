@@ -218,3 +218,99 @@ def test_refused_enrollment_keeps_events_and_hides_the_key(sender, log, monkeypa
 def test_bad_server_urls_are_rejected(url):
     with pytest.raises(ValueError):
         AgentConfig(server_url=url)
+
+
+# Response commands and key rotation (Phase 7)
+
+
+def responder_for(tmp_path, server, mode="enabled"):
+    from agent.response import Responder
+
+    return Responder(mode, tmp_path / "quarantine", tmp_path / "agent-state", server.url)
+
+
+@pytest.fixture
+def responding(server, log, tmp_path, monkeypatch):
+    monkeypatch.setenv(ENROLL_KEY_VARIABLE, ENROLL_KEY)
+    sender = Sender(
+        server.url, "lab", tmp_path / "state" / "host.key", log, responder_for(tmp_path, server)
+    )
+    yield sender
+    sender.close()
+
+
+def disguised_file(tmp_path):
+    from agent.util import FileHasher
+
+    path = tmp_path / "Downloads" / "report.pdf"
+    path.parent.mkdir()
+    path.write_bytes(b"MZ harmless test file")
+    digest = FileHasher().sha256(str(path))
+    return path, make_event(path=str(path), sha256=digest, size=path.stat().st_size)
+
+
+def test_alert_leads_to_quarantine_when_response_is_enabled(responding, log, admin, tmp_path):
+    path, event = disguised_file(tmp_path)
+    log.write([event])
+    responding.send_pending()  # events go up, the alert asks for quarantine, the agent does it
+    assert not path.exists()
+    assert (tmp_path / "quarantine" / "1.bin").read_bytes() == b"MZ harmless test file"
+    responding.send_pending()  # reports the result
+    action = admin.get("/actions").json()[0]
+    assert (action["action"], action["status"]) == ("quarantine_file", "done")
+    kinds = [entry["kind"] for entry in admin.get("/evidence").json()]
+    assert kinds == ["quarantined", "flagged"]
+    host = admin.get("/hosts").json()[0]
+    assert (host["response_mode"], host["integrity"]) == ("enabled", "verified")
+
+
+def test_dry_run_agent_leaves_the_file(server, log, admin, tmp_path, monkeypatch):
+    monkeypatch.setenv(ENROLL_KEY_VARIABLE, ENROLL_KEY)
+    responder = responder_for(tmp_path, server, "dry_run")
+    sender = Sender(server.url, "lab", tmp_path / "state" / "host.key", log, responder)
+    path, event = disguised_file(tmp_path)
+    log.write([event])
+    sender.send_pending()
+    sender.send_pending()
+    sender.close()
+    assert path.exists()
+    action = admin.get("/actions").json()[0]
+    assert action["status"] == "dry_run"
+    assert action["detail"].startswith("Dry run: would move")
+
+
+def test_commands_without_the_servers_signature_are_ignored(responding, log, tmp_path, monkeypatch):
+    path, event = disguised_file(tmp_path)
+    log.write([event])
+    monkeypatch.setattr(transport, "verify_reply", lambda *args: False)
+    with pytest.raises(TransportError, match="not signed"):
+        responding.send_pending()
+    assert path.exists()
+
+
+def test_agent_rotates_its_key_when_it_is_old(responding, log, admin, tmp_path, monkeypatch):
+    key_path = tmp_path / "state" / "host.key"
+    responding.send_pending()
+    first = key_path.read_text()
+    monkeypatch.setattr(responding, "_rotate_after", 0.001)
+    time.sleep(0.01)
+    responding.send_pending()
+    second = key_path.read_text()
+    assert second != first
+    assert len(second) == 64
+    monkeypatch.setattr(responding, "_rotate_after", None)
+    log.write([make_event(size=5)])
+    responding.send_pending()  # signed with the new key, which the server now takes as the key
+    assert stored(admin) == [5]
+    assert not key_path.with_name("host.key.new").exists()
+
+
+def test_people_can_ask_for_a_new_key(responding, admin, tmp_path):
+    key_path = tmp_path / "state" / "host.key"
+    responding.send_pending()
+    first = key_path.read_text()
+    admin.post("/actions", json={"action": "rotate_key", "host_id": "lab"})
+    responding.send_pending()
+    assert key_path.read_text() != first
+    responding.send_pending()
+    assert admin.get("/actions").json()[0]["status"] == "done"

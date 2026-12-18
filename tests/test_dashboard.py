@@ -126,8 +126,16 @@ def test_host_goes_offline_when_silent_or_revoked(client, browser, host_key, mon
     monkeypatch.setattr("server.api.admin.ONLINE_FOR", timedelta(0))
     assert browser.get("/hosts").json()[0]["online"] is False
     monkeypatch.undo()
-    browser.delete("/hosts/lab/key")
+    browser.delete("/hosts/lab/key", headers={"X-Dashboard": "1"})
     assert browser.get("/hosts").json()[0]["online"] is False
+
+
+def test_changes_from_a_browser_need_the_dashboard_header(client, browser, host_key):  # noqa: F811
+    wanted = {"action": "isolate_host", "host_id": "lab"}
+    refused = browser.post("/actions", json=wanted)
+    assert refused.status_code == 403  # what another website could make the browser send
+    assert browser.get("/actions").json() == []
+    assert browser.post("/actions", json=wanted, headers={"X-Dashboard": "1"}).status_code == 201
 
 
 # Process tree

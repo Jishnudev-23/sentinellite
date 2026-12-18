@@ -18,6 +18,7 @@ from agent.collectors.persistence import PersistenceCollector
 from agent.collectors.process import ProcessCollector
 from agent.config import AgentConfig, load_config
 from agent.event_log import EventLog
+from agent.response import Responder
 from agent.transport import Sender
 from common.schema import Event, new_event
 
@@ -118,8 +119,29 @@ def main(argv: list[str] | None = None) -> int:
     sender = None
     if config.server_url:
         log.info("sending events to %s", config.server_url)
-        sender = Sender(config.server_url, config.host_id, config.host_key_path, event_log)
-    files = FileCollector(config.watch_paths, ignore=event_log.files())
+        if config.response_mode == "enabled":
+            log.warning(
+                "response actions are ENABLED: commands from the server will be carried out"
+            )
+        else:
+            log.info("response actions are in dry run: they are only simulated")
+        responder = Responder(
+            config.response_mode,
+            config.quarantine_path,
+            config.state_path,
+            config.server_url,
+            protected=[config.log_path.parent, config.host_key_path],
+        )
+        sender = Sender(
+            config.server_url,
+            config.host_id,
+            config.host_key_path,
+            event_log,
+            responder,
+            config.key_rotation_days * 86400 or None,
+        )
+    own_folders = [config.quarantine_path, config.state_path]
+    files = FileCollector(config.watch_paths, ignore=event_log.files(), ignore_folders=own_folders)
     jobs: list[tuple[Collector, float]] = [
         (ProcessCollector(), config.poll_interval),
         (NetworkCollector(), config.poll_interval),

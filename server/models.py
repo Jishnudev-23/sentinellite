@@ -3,7 +3,16 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, TypeDecorator, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    Float,
+    ForeignKey,
+    String,
+    Text,
+    TypeDecorator,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -24,6 +33,10 @@ class Base(DeclarativeBase):
     pass
 
 
+# Columns added after the first release must allow null, so that db.py can add them to an
+# existing database.
+
+
 class Host(Base):
     __tablename__ = "hosts"
 
@@ -34,6 +47,13 @@ class Host(Base):
     agent_version: Mapped[str] = mapped_column(String(32))
     enrolled_at: Mapped[datetime] = mapped_column(UtcDateTime)
     last_seen: Mapped[datetime] = mapped_column(UtcDateTime)
+    # Handed out by key rotation. It replaces `key` the first time the agent signs with it.
+    next_key: Mapped[str | None] = mapped_column(String(64))
+    # As last reported by the agent.
+    agent_hash: Mapped[str | None] = mapped_column(String(64))
+    response_mode: Mapped[str | None] = mapped_column(String(16))
+    isolated: Mapped[bool | None]
+    status_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
 class StoredEvent(Base):
@@ -63,5 +83,58 @@ class Alert(Base):
     title: Mapped[str] = mapped_column(String(200))
     severity: Mapped[str] = mapped_column(String(16))
     techniques: Mapped[list[str]] = mapped_column(JSON)
+    # Why the anomaly model raised it. None for rule alerts.
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     event: Mapped[StoredEvent] = relationship()
+
+
+class Command(Base):
+    """A response action for one host, from request to result."""
+
+    __tablename__ = "commands"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    host_id: Mapped[str] = mapped_column(ForeignKey("hosts.host_id"), index=True)
+    alert_id: Mapped[int | None] = mapped_column(ForeignKey("alerts.id"), index=True)
+    action: Mapped[str] = mapped_column(String(32))
+    arguments: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # pending, sent, then the agent's answer: dry_run, done, refused or failed
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    detail: Mapped[str] = mapped_column(Text, default="")
+    requested_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class Evidence(Base):
+    """Append-only record of flagged files. Each entry includes the hash of the one before."""
+
+    __tablename__ = "evidence"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    host_id: Mapped[str] = mapped_column(String(128), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # flagged, quarantined or restored
+    path: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str | None] = mapped_column(String(64))
+    size: Mapped[int | None]
+    alert_id: Mapped[int | None]
+    command_id: Mapped[int | None]
+    note: Mapped[str] = mapped_column(Text)
+    previous_hash: Mapped[str] = mapped_column(String(64))
+    entry_hash: Mapped[str] = mapped_column(String(64))
+
+
+class Baseline(Base):
+    """A host's trained anomaly model."""
+
+    __tablename__ = "baselines"
+
+    host_id: Mapped[str] = mapped_column(ForeignKey("hosts.host_id"), primary_key=True)
+    trained_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    start: Mapped[datetime] = mapped_column(UtcDateTime)
+    end: Mapped[datetime] = mapped_column(UtcDateTime)
+    minutes: Mapped[int]
+    threshold: Mapped[float] = mapped_column(Float)
+    model: Mapped[dict[str, Any]] = mapped_column(JSON)

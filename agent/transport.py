@@ -1,10 +1,12 @@
-"""Enrolls with the server and sends it the event log, signed, in batches."""
+"""Enrolls with the server, sends it the event log in signed batches, fetches response
+commands and rotates the host key."""
 
 import http.client
 import json
 import logging
 import os
 import random
+import re
 import threading
 import time
 from pathlib import Path
@@ -13,7 +15,16 @@ from urllib.parse import urlsplit
 
 from agent import __version__
 from agent.event_log import EventLog
-from common.signing import ENROLL_HEADER, HOST_HEADER, SIGNATURE_HEADER, TIME_HEADER, sign
+from agent.response import Responder
+from common.integrity import CodeWatch
+from common.signing import (
+    ENROLL_HEADER,
+    HOST_HEADER,
+    SIGNATURE_HEADER,
+    TIME_HEADER,
+    sign,
+    verify_reply,
+)
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +35,8 @@ SEND_INTERVAL = 2.0
 HEARTBEAT_SECONDS = 30.0
 MAX_RETRY_SECONDS = 60.0
 TIMEOUT_SECONDS = 10.0
+MAX_COMMAND_ROUNDS = 3
+KEY_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 
 class TransportError(Exception):
@@ -33,7 +46,15 @@ class TransportError(Exception):
 class Sender:
     """Sends events in order. An event counts as sent only once the server confirms it."""
 
-    def __init__(self, server_url: str, host_id: str, key_path: Path, event_log: EventLog) -> None:
+    def __init__(
+        self,
+        server_url: str,
+        host_id: str,
+        key_path: Path,
+        event_log: EventLog,
+        responder: Responder | None = None,
+        rotate_after_seconds: float | None = None,
+    ) -> None:
         url = urlsplit(server_url)
         self._secure = url.scheme == "https"
         self._address = url.hostname or "", url.port
@@ -44,10 +65,16 @@ class Sender:
         self._connection: http.client.HTTPConnection | None = None
         self._last_contact = float("-inf")
         self._failures = 0
+        self._responder = responder
+        self._code = CodeWatch() if responder else None
+        self._results: list[dict[str, Any]] = []
+        self._rotate_after = rotate_after_seconds
 
     # Connection
 
-    def _request(self, path: str, body: bytes, headers: dict[str, str]) -> dict[str, Any]:
+    def _request(
+        self, path: str, body: bytes, headers: dict[str, str]
+    ) -> tuple[dict[str, Any], bytes, str]:
         """POST over one lasting connection.
 
         Besides being faster, this keeps the agent from reporting its own traffic: every new
@@ -57,13 +84,13 @@ class Sender:
         reused = self._connection is not None
         try:
             try:
-                status, text = self._exchange(path, body, headers)
+                status, text, reply_signature = self._exchange(path, body, headers)
             except (http.client.HTTPException, OSError):
                 self.close()
                 if not reused:
                     raise
                 # The server may simply have closed the idle connection.
-                status, text = self._exchange(path, body, headers)
+                status, text, reply_signature = self._exchange(path, body, headers)
         except (http.client.HTTPException, OSError) as error:
             self.close()
             reason = str(error) or type(error).__name__
@@ -75,15 +102,16 @@ class Sender:
         if status not in (200, 201) or not isinstance(answer, dict):
             detail = answer.get("detail") if isinstance(answer, dict) else None
             raise TransportError(f"server answered {status} to {path}: {str(detail)[:200]}")
-        return answer
+        return answer, text, reply_signature
 
-    def _exchange(self, path: str, body: bytes, headers: dict[str, str]) -> tuple[int, bytes]:
+    def _exchange(self, path: str, body: bytes, headers: dict[str, str]) -> tuple[int, bytes, str]:
         if self._connection is None:
             kind = http.client.HTTPSConnection if self._secure else http.client.HTTPConnection
             self._connection = kind(*self._address, timeout=TIMEOUT_SECONDS)
         self._connection.request("POST", path, body, headers)
         response = self._connection.getresponse()
-        return response.status, response.read(1024 * 1024)
+        text = response.read(1024 * 1024)
+        return response.status, text, response.getheader(SIGNATURE_HEADER) or ""
 
     def close(self) -> None:
         if self._connection is not None:
@@ -107,32 +135,61 @@ class Sender:
         if not enroll_key:
             raise TransportError(f"not enrolled yet: set {ENROLL_KEY_VARIABLE}")
         body = json.dumps({"host_id": self._host_id, "agent_version": __version__}).encode()
-        key = str(self._request("/enroll", body, {ENROLL_HEADER: enroll_key}).get("host_key", ""))
-        if not key:
-            raise TransportError("the server sent no host key")
-        try:
-            self._key_path.parent.mkdir(parents=True, exist_ok=True)
-            # Readable only by this user where the system supports that mode.
-            descriptor = os.open(self._key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with open(descriptor, "w", encoding="ascii") as file:
-                file.write(key)
-        except (OSError, ValueError) as error:
-            raise TransportError(f"cannot save {self._key_path}: {error}") from error
+        answer = self._request("/enroll", body, {ENROLL_HEADER: enroll_key})[0]
+        key = self._save_key(answer.get("host_key"))
         log.info("enrolled with %s as %s", self._server_url, self._host_id)
         return key
 
+    def _save_key(self, key: Any) -> str:
+        if not isinstance(key, str) or not KEY_PATTERN.fullmatch(key):
+            raise TransportError("the server sent no valid host key")
+        temporary = self._key_path.with_name(self._key_path.name + ".new")
+        try:
+            self._key_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary.unlink(missing_ok=True)
+            # Readable only by this user where the system supports that mode.
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with open(descriptor, "w", encoding="ascii") as file:
+                file.write(key)
+            os.replace(temporary, self._key_path)  # never a half-written key
+        except (OSError, ValueError) as error:
+            raise TransportError(f"cannot save {self._key_path}: {error}") from error
+        return key
+
+    def _rotate_key(self, key: str) -> str:
+        """Fetch and save a new key. The server accepts the old one until the new one is used."""
+        answer = self._signed_request(key, "/rotate-key", b"", signed_reply=True)
+        key = self._save_key(answer.get("host_key"))
+        log.info("rotated the host key")
+        return key
+
+    def _key_is_old(self) -> bool:
+        if not self._rotate_after:
+            return False
+        try:
+            age = time.time() - self._key_path.stat().st_mtime
+        except OSError:
+            return False
+        return age >= self._rotate_after
+
     # Sending
+
+    def _signed_request(
+        self, key: str, path: str, body: bytes, signed_reply: bool = False
+    ) -> dict[str, Any]:
+        timestamp = str(int(time.time()))
+        signature = sign(key, self._host_id, timestamp, body)
+        headers = {HOST_HEADER: self._host_id, TIME_HEADER: timestamp, SIGNATURE_HEADER: signature}
+        answer, text, reply_signature = self._request(path, body, headers)
+        if signed_reply and not verify_reply(key, self._host_id, signature, text, reply_signature):
+            # Someone between agent and server may be trying to send commands of their own.
+            raise TransportError(f"the answer to {path} was not signed with this host's key")
+        self._last_contact = time.monotonic()
+        return answer
 
     def _send_batch(self, key: str, lines: list[bytes]) -> None:
         body = b'{"events":[' + b",".join(lines) + b"]}"
-        timestamp = str(int(time.time()))
-        headers = {
-            HOST_HEADER: self._host_id,
-            TIME_HEADER: timestamp,
-            SIGNATURE_HEADER: sign(key, self._host_id, timestamp, body),
-        }
-        answer = self._request("/ingest", body, headers)
-        self._last_contact = time.monotonic()
+        answer = self._signed_request(key, "/ingest", body)
         if answer.get("rejected"):
             log.warning("the server rejected %s events as invalid", answer["rejected"])
 
@@ -145,8 +202,42 @@ class Sender:
                 break
             self._send_batch(key, [line for line in lines if _is_json(line)])
             self._log.mark_sent(position)
-        if time.monotonic() - self._last_contact >= HEARTBEAT_SECONDS:
+        if self._responder:
+            key = self._exchange_commands(key)  # also shows that the agent is alive
+        elif time.monotonic() - self._last_contact >= HEARTBEAT_SECONDS:
             self._send_batch(key, [])
+        if self._key_is_old():
+            self._rotate_key(key)
+
+    def _exchange_commands(self, key: str) -> str:
+        """Report status and results, then carry out the commands that come back.
+
+        Results go back straight away, so the dashboard shows them within seconds.
+        """
+        assert self._responder and self._code  # noqa: S101 - only called when both exist
+        for _ in range(MAX_COMMAND_ROUNDS):
+            status = {**self._responder.status(), "agent_hash": self._code.current()}
+            body = json.dumps({"status": status, "results": self._results}).encode()
+            answer = self._signed_request(key, "/commands", body, signed_reply=True)
+            self._results = []  # only now that the server has them
+            commands = answer.get("commands")
+            if not isinstance(commands, list) or not commands:
+                break
+            for command in commands:
+                if not isinstance(command, dict):
+                    continue
+                if command.get("action") == "rotate_key" and isinstance(command.get("id"), int):
+                    key = self._rotate_key(key)
+                    result = {
+                        "id": command["id"],
+                        "status": "done",
+                        "detail": "Rotated the host key.",
+                    }
+                else:
+                    result = self._responder.handle(command)
+                if result:
+                    self._results.append(result)
+        return key
 
     def try_send(self) -> float:
         """Send, and return how many seconds to wait before the next attempt."""

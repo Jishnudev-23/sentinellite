@@ -15,6 +15,12 @@ class Settings(BaseModel):
     admin_key: str = Field(min_length=32, repr=False)
     database_url: str = "sqlite:///sentinel.db"
     rules_dir: Path = Path(__file__).parent.parent / "rules"
+    # Let rules that name a response action request it by themselves. The agent still only
+    # simulates it unless its own config enables response actions.
+    auto_response: bool = True
+    # Fingerprints of other agent versions to accept, separated by commas. The server always
+    # accepts the agent code that it has itself.
+    agent_hashes: str = ""
 
 
 def load_settings(env: Mapping[str, str] = os.environ) -> Settings:

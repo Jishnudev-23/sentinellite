@@ -11,12 +11,17 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from common.schema import AgentVersion, HostId, parse_event
+from server import evidence
+from server.api.actions import ActionError, build_arguments, new_command, publish
 from server.api.alerts import AlertOut
 from server.api.deps import Body, Database, SignedHost, require_enroll_key
-from server.models import Alert, Host, StoredEvent
+from server.models import Alert, Evidence, Host, StoredEvent
+from server.ratelimit import limit
 
 log = logging.getLogger(__name__)
 router = APIRouter()
+
+ANOMALY_RULE = "ANOMALY"
 
 MAX_BATCH = 500
 
@@ -38,7 +43,9 @@ class IngestResponse(BaseModel):
     rejected: int
 
 
-@router.post("/enroll", status_code=201, dependencies=[Depends(require_enroll_key)])
+@router.post(
+    "/enroll", status_code=201, dependencies=[Depends(limit("enroll")), Depends(require_enroll_key)]
+)
 def enroll(request: EnrollRequest, session: Database) -> EnrollResponse:
     """Register a host and give it its own signing key.
 
@@ -64,7 +71,20 @@ def enroll(request: EnrollRequest, session: Database) -> EnrollResponse:
     return EnrollResponse(host_key=key)
 
 
-@router.post("/ingest")
+def was_restored(session: Database, host_id: str, arguments: dict) -> bool:
+    """Whether someone already put this very file back, deciding that it is safe."""
+    if arguments["sha256"] is None:
+        return False
+    query = select(Evidence.id).where(
+        Evidence.host_id == host_id,
+        Evidence.kind == "restored",
+        Evidence.path == arguments["path"],
+        Evidence.sha256 == arguments["sha256"],
+    )
+    return session.scalar(query.limit(1)) is not None
+
+
+@router.post("/ingest", dependencies=[Depends(limit("agent"))])
 def ingest(request: Request, body: Body, host: SignedHost, session: Database) -> IngestResponse:
     """Store a batch of events and check them against the rules.
 
@@ -117,24 +137,53 @@ def ingest(request: Request, body: Body, host: SignedHost, session: Database) ->
         for event in new
     ]
     session.add_all(rows)
+    session.flush()  # gives the rows their ids
+    state = request.app.state
     alerts = []
+    responses = []
     for row in rows:
-        for rule in request.app.state.detector.check(
-            host.host_id, row.event_type, row.timestamp, row.data
-        ):
+        for rule in state.detector.check(host.host_id, row.event_type, row.timestamp, row.data):
             log.info("alert %s on %s: %s", rule.id, host.host_id, rule.title)
-            alerts.append(
-                Alert(
-                    created_at=now,
-                    host_id=host.host_id,
-                    event=row,
-                    rule_id=rule.id,
-                    title=rule.title,
-                    severity=rule.severity,
-                    techniques=rule.techniques,
-                )
+            alert = Alert(
+                created_at=now,
+                host_id=host.host_id,
+                event=row,
+                rule_id=rule.id,
+                title=rule.title,
+                severity=rule.severity,
+                techniques=rule.techniques,
             )
+            alerts.append(alert)
+            if rule.response and state.settings.auto_response:
+                responses.append((alert, rule.response, f"rule {rule.id}"))
+    observed = [(row.id, row.timestamp, row.event_type, row.data) for row in rows]
+    for row_id, details in state.anomaly.observe(host.host_id, observed):
+        log.info("unusual activity on %s: %s", host.host_id, details["counts"])
+        alerts.append(
+            Alert(
+                created_at=now,
+                host_id=host.host_id,
+                event_row=row_id,
+                rule_id=ANOMALY_RULE,
+                title="Unusual amount of activity",
+                severity="medium",
+                techniques=[],
+                details=details,
+            )
+        )
     session.add_all(alerts)
+    session.flush()  # gives the alerts their ids
+    commands = []
+    for alert, action, requested_by in responses:
+        try:
+            arguments = build_arguments(action, alert)
+        except ActionError:
+            continue  # for example a network event without a process id
+        if action == "quarantine_file" and was_restored(session, host.host_id, arguments):
+            log.info("not quarantining %s again: it was restored", arguments["path"])
+            continue
+        commands.append(new_command(host.host_id, action, arguments, alert.id, requested_by))
+    session.add_all(commands)
     host.last_seen = now
     if new:
         host.agent_version = new[-1].agent_version
@@ -145,7 +194,9 @@ def ingest(request: Request, body: Body, host: SignedHost, session: Database) ->
         session.commit()
     except IntegrityError as error:  # the same batch arrived twice at once
         raise HTTPException(503, "busy, try again") from error
+    evidence.record(state.engine, [e for e in map(evidence.flagged, alerts) if e])
     for alert in alerts:  # only now that they are safely stored
         message = AlertOut.model_validate(alert).model_dump(mode="json")
-        request.app.state.broadcaster.publish({"type": "alert", "alert": message})
+        state.broadcaster.publish({"type": "alert", "alert": message})
+    publish(request, commands)
     return IngestResponse(accepted=len(new), duplicates=duplicates, rejected=rejected)

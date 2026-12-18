@@ -77,6 +77,15 @@ def test_own_log_is_ignored(collector, clock, tmp_path):
     assert settled(collector, clock) == []
 
 
+def test_agent_folders_such_as_quarantine_are_ignored(clock, tmp_path):
+    collector = FileCollector([], ignore_folders=[tmp_path / "quarantine"], clock=clock)
+    collector.record(str(tmp_path / "quarantine" / "1.bin"), "create")
+    collector.record(str(tmp_path / "quarantine-notes.txt"), "create")  # only the folder itself
+    clock.now += 2
+    assert [d["path"] for d in collector.poll()] == [str(tmp_path / "quarantine-notes.txt")]
+    collector.close()
+
+
 def test_folders_are_not_reported(collector, clock, tmp_path):
     collector.record(str(tmp_path), "modify")
     assert settled(collector, clock) == []
