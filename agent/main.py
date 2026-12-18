@@ -130,7 +130,10 @@ def main(argv: list[str] | None = None) -> int:
             config.quarantine_path,
             config.state_path,
             config.server_url,
-            protected=[config.log_path.parent, config.host_key_path],
+            protected=[
+                *event_log.files(),
+                config.host_key_path,
+            ],  # its own files, not their folders
         )
         sender = Sender(
             config.server_url,

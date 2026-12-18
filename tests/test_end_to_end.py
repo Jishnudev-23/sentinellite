@@ -71,7 +71,9 @@ def test_agent_event_reaches_server_and_raises_alert(server, tmp_path):
         f"server_url = '{url}'\n"
         f"log_path = '{tmp_path / 'events.jsonl'}'\n"
         f"host_key_path = '{tmp_path / 'host.key'}'\n"
-        f"watch_paths = ['{watched}']\n",
+        f"watch_paths = ['{watched}']\n"
+        f"quarantine_path = '{tmp_path / 'quarantine'}'\n"
+        f"state_path = '{tmp_path / 'state'}'\n",
         encoding="utf-8",
     )
     agent = subprocess.Popen(
@@ -88,9 +90,18 @@ def test_agent_event_reaches_server_and_raises_alert(server, tmp_path):
             query = {"host_id": host_id, "event_type": "file"}
             [event] = wait_until(lambda: api.get("/events", params=query).json())
             alerts = api.get("/alerts", params={"host_id": host_id, "rule_id": "SL-008"}).json()
+            # SL-008 asks for quarantine by itself. The agent is in dry run, so it only reports.
+            done = lambda: [  # noqa: E731
+                a
+                for a in api.get("/actions", params={"host_id": host_id}).json()
+                if a["status"] == "dry_run"
+            ]
+            [action] = wait_until(done)
     finally:
         agent.terminate()
         agent.wait()
     assert event["data"]["path"].endswith("report.pdf")
     assert len(event["data"]["sha256"]) == 64
     assert len(alerts) == 1
+    assert action["action"] == "quarantine_file"
+    assert (watched / "report.pdf").exists()
