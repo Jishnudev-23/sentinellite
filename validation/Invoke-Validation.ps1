@@ -39,7 +39,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
+# Atomic Red Team sets a variable named root when it loads, so this one must not be called that.
+$projectFolder = Split-Path $PSScriptRoot -Parent
 $resultsFolder = Join-Path $PSScriptRoot 'results'
 $resultPath = Join-Path $resultsFolder ('{0}-{1:yyyyMMdd-HHmmss}.json' -f $Mode.ToLower(), (Get-Date))
 
@@ -51,7 +52,7 @@ function Test-VirtualMachine {
 
 function Get-RuleTechnique {
     # Each rule lists its techniques on one line, such as: techniques: [T1059.001, T1105]
-    $found = foreach ($file in Get-ChildItem (Join-Path $root 'rules') -Filter *.yaml) {
+    $found = foreach ($file in Get-ChildItem (Join-Path $projectFolder 'rules') -Filter *.yaml) {
         $line = Select-String -Path $file.FullName -Pattern '^techniques:\s*\[(.*)\]' | Select-Object -First 1
         if ($line) { $line.Matches[0].Groups[1].Value -split ',' | ForEach-Object { $_.Trim() } }
     }
