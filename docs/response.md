@@ -132,10 +132,11 @@ administrator PowerShell.
    Open the alert "PowerShell with a hidden window" and click "End process". The result is
    "Done", and `Get-Process powershell` no longer lists it. Clicking it again gives "Refused",
    because the process has exited.
-6. On the Hosts page, click "Isolate". On the VM, `Test-NetConnection 1.1.1.1 -Port 443` now
-   fails, while the host stays online in the dashboard. Click "Release": the test succeeds again,
-   and `netsh advfirewall firewall show rule name="SentinelLite isolation"` finds no rule.
-   If something goes wrong, revert the snapshot.
+6. On the Hosts page, click "Isolate". The Network column shows "Isolated" and the host stays
+   online. On the VM, `netsh advfirewall firewall show rule name="SentinelLite isolation"` lists
+   four block rules. If the VM also has internet access through a second, NAT adapter,
+   `Test-NetConnection 1.1.1.1 -Port 443` now fails. Click "Release": the rules are gone, and the
+   test succeeds again. If something goes wrong, revert the snapshot.
 7. Click "New key". The agent log says `rotated the host key`, and the host stays online.
 8. Add a blank line to `agent\main.py` on the VM. Within two minutes the agent logs that its files
    changed and the Hosts page shows "Differs". Undo the change and restart the agent.

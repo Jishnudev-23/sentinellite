@@ -1,0 +1,78 @@
+# Lab Validation
+
+How to measure what SentinelLite detects, how many false alarms it raises, and what the agent
+costs. The result is [detection coverage](coverage.md).
+
+**Run this only in a Windows VM with a snapshot, on a host-only network.** The attack run executes
+real attack techniques through Atomic Red Team. The script refuses to run them unless you add
+`-ConfirmLabVM` and the computer reports itself as a virtual machine.
+
+## 1. Prepare the VM
+
+1. Set up the server and agent as in the [quick start](../README.md#quick-start-about-5-minutes).
+   Leave the agent in `dry_run`, so that response actions do not stop tests halfway.
+2. While the VM still has internet access, install Atomic Red Team in an administrator PowerShell:
+
+   ```powershell
+   IEX (IWR 'https://raw.githubusercontent.com/redcanaryco/invoke-atomicredteam/master/install-atomicredteam.ps1' -UseBasicParsing); Install-AtomicRedTeam -getAtomics
+   ```
+
+   Microsoft Defender may remove some test files, or block tests while they run. Then a test counts
+   as not detected even though it never really ran. In the VM only, you may add an exclusion for
+   `C:\AtomicRedTeam`. Never do this on your own computer.
+3. Take a snapshot. Then switch the VM to the host-only network.
+
+## 2. Measure normal use
+
+False positives are alerts during ordinary work. Let the agent run for an hour first and click
+"Train baseline" for the VM on the Hosts page, so that the anomaly model counts too. Then:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\validation\Invoke-Validation.ps1 -Mode Normal -Minutes 120
+```
+
+Use the VM as usual meanwhile: browse, edit documents, install an update. The script also samples the
+agent's CPU and memory use.
+
+## 3. Run the attacks
+
+See which tests would run, without running anything:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\validation\Invoke-Validation.ps1 -Mode Attacks -ConfirmLabVM -ListOnly
+```
+
+By default it takes every technique from `rules\*.yaml` and every Windows test of each. Use
+`-Techniques T1564.003,T1490` to run fewer. Then run them:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\validation\Invoke-Validation.ps1 -Mode Attacks -ConfirmLabVM
+```
+
+Each test runs alone, followed by a 20-second pause for the agent to report it, and is then cleaned
+up. Add `-GetPrereqs` if the VM may download what some tests need. Tests that need the internet
+fail on a host-only network. That is expected; the report shows them as not detected.
+
+Both modes save a file in `validation\results\` (ignored by git).
+
+## 4. Make the report
+
+Copy the result files to the computer with this folder, then, with the server's admin key:
+
+```powershell
+$env:SENTINEL_ADMIN_KEY = 'paste the admin key'
+```
+```powershell
+python -m tools.coverage --server http://192.168.56.1:8000 --host LAB-WIN11 --attacks validation\results\attacks-....json --normal validation\results\normal-....json
+```
+
+`--host` is the agent's `host_id`, which is the computer name unless set in its config. The tool
+needs only Python. It writes `docs/coverage.md`:
+
+- **Detected** means that a rule for the tested technique raised an alert during the test, or up
+  to 10 seconds after. Other alerts at that time are listed as well.
+- **False positives** are all alerts during the normal-use period.
+- **Agent use** is average CPU (share of all cores) and peak memory.
+- **Event latency** is the time from an event happening to the server receiving it.
+
+Add notes to misses, for example why a rule did not fire, then revert the VM to its snapshot.

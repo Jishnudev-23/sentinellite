@@ -1,56 +1,123 @@
 # SentinelLite
 
-A small endpoint detection and response (EDR) system for learning: an agent, a server that
-scores events, and a dashboard. **Run attack
+A small endpoint detection and response (EDR) system for learning: an agent that watches a Windows
+computer, a server that scores what it sees, a live dashboard, and response actions. **Run attack
 simulations and response actions only in an isolated lab VM you own.**
 
-**Status:** Phase 7 of 8. The agent records new processes, network connections, file changes and
-autostart entries, and sends them signed to a server, which checks them against 20
-detection rules mapped to MITRE ATT&CK and an anomaly model, and shows alerts live in a dashboard.
-The agent can end processes, quarantine files and isolate its host, but only simulates this
-(`dry_run`) unless enabled in its config.
+**Status:** Phase 8 of 8. Everything is built and tested; the lab validation run and the demo video are still to be done. The agent records new processes, network connections, file changes
+and autostart entries, and sends them signed to a server. The server checks them against 20
+detection rules mapped to MITRE ATT&CK and a per-host anomaly model, and shows alerts live. The
+agent can end processes, quarantine files and isolate its host, but only simulates this (`dry_run`)
+unless enabled in its config. Lab results are in [detection coverage](docs/coverage.md).
 
-## Setup (Windows, Python 3.11 or newer)
+![Alerts page with an open alert and its process tree](docs/images/alerts.png)
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+## How it fits together
+
+```mermaid
+flowchart LR
+    subgraph VM["Lab VM"]
+        C["Collectors<br>process, network,<br>file, autostart"] --> L[("Local log<br>= send queue")]
+        L --> T["Transport<br>HMAC-signed batches"]
+        T <--> R["Response<br>dry_run by default"]
+    end
+    subgraph S["Server (Docker)"]
+        I["/ingest"] --> D[("SQLite")]
+        I --> E["Rules + anomaly model"]
+        E --> A["Alerts, evidence log"]
+        A --> W["/live WebSocket"]
+        K["/commands<br>signed answers"]
+    end
+    T -- "events" --> I
+    T <-->|"status and results, commands"| K
+    W --> B["Dashboard<br>in the browser"]
+    B -- "actions" --> K
 ```
 
-## Run the agent
+Every request from the agent is signed with its own host key, and every answer with commands is
+signed back, tied to that request. Details in [architecture](docs/architecture.md) and the
+[threat model](docs/threat-model.md).
 
-In an administrator PowerShell:
+## Quick start (about 5 minutes)
+
+You need Docker on the computer that runs the server, and Python 3.11 or newer on the Windows VM.
+
+**1. Server.** On the server computer, in this folder:
 
 ```powershell
-.\.venv\Scripts\python -m agent.main
+Copy-Item .env.example .env
+```
+```powershell
+python -c "import secrets; print(secrets.token_hex(32)); print(secrets.token_hex(32))"
 ```
 
-Events appear in `logs/events.jsonl`. A monitored computer needs only
-`requirements-agent.txt`. See [collectors](docs/collectors.md) for settings,
-limits and a manual check.
-
-## Run the server
-
-Copy `.env.example` to `.env`, fill in two random keys, then:
+Put the two keys in `.env` as `SENTINEL_ENROLL_KEY` and `SENTINEL_ADMIN_KEY`, and set
+`SENTINEL_BIND` to this computer's address on the lab network, for example `192.168.56.1`. Then:
 
 ```powershell
 docker compose up --build -d
 ```
 
-Open the dashboard at `http://127.0.0.1:8000` and log in with the admin key.
-
-Set `server_url` in the agent's config to send events to it.
-[Server and transport](docs/server.md) has the full steps, API and common problems.
-
-## Checks
+**2. Agent.** On the VM, in a copy of this folder, in an administrator PowerShell:
 
 ```powershell
+python -m venv .venv
+```
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements-agent.txt
+```
+```powershell
+Copy-Item config.example.toml config.local.toml
+```
+
+Set `server_url = "http://192.168.56.1:8000"` in `config.local.toml`, then:
+
+```powershell
+$env:SENTINEL_ENROLL_KEY = 'paste the enrollment key'
+```
+```powershell
+.\.venv\Scripts\python -m agent.main --config config.local.toml
+```
+
+**3. Dashboard.** Open `http://192.168.56.1:8000` and log in with the admin key. To see an alert,
+run this on the VM:
+
+```powershell
+Set-Content "$env:USERPROFILE\Downloads\report.pdf" 'MZ harmless test file'
+```
+
+"Program disguised as another file type" appears within seconds, with a dry-run quarantine.
+
+## Screenshots
+
+These use made-up demo data.
+
+| Hosts | Response and evidence |
+|---|---|
+| ![Hosts with response mode, isolation, code check and baseline](docs/images/hosts.png) | ![Response actions and the evidence log](docs/images/response.png) |
+
+![ATT&CK coverage in the dark theme](docs/images/attack.png)
+
+## Development
+
+```powershell
+python -m venv .venv
+```
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+```
+```powershell
 .\.venv\Scripts\python -m pytest
+```
+```powershell
 .\.venv\Scripts\python -m ruff check .
+```
+```powershell
 .\.venv\Scripts\python -m ruff format --check .
 ```
 
-CI runs the same checks on Windows and Linux once the repository is on GitHub.
+CI runs the same checks on Windows and Linux with Python 3.11 and 3.13, and an end-to-end test
+against the Docker image.
 
 ## Docs
 
@@ -62,5 +129,8 @@ CI runs the same checks on Windows and Linux once the repository is on GitHub.
 - [Detection rules](docs/rules.md)
 - [Response actions and hardening](docs/response.md)
 - [Anomaly detection](docs/anomaly.md)
+- [Lab validation](docs/validation.md) and [detection coverage](docs/coverage.md)
 - [Event schema](docs/event-schema.md)
 - [Threat model](docs/threat-model.md)
+- [Demo script](docs/demo-script.md)
+- [Project write-up](docs/writeup.md)

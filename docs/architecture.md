@@ -7,6 +7,7 @@
 | `server/` | Receives, stores and scores events | Phases 4, 5, 7 |
 | `rules/` | YAML detection rules | Phase 5 |
 | `dashboard/` | Alerts, hosts, process tree, response | Phases 6, 7 |
+| `validation/`, `tools/` | Lab validation runner and coverage report | Phase 8 |
 
 ## Agent flow
 

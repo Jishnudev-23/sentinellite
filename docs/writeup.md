@@ -1,0 +1,69 @@
+# SentinelLite: a Mini EDR, Built in Eight Phases
+
+## Summary
+
+SentinelLite is a small endpoint detection and response system for Windows, built as a learning
+project and tested in an isolated lab. An agent records process starts, network connections, file
+changes and autostart entries. A server checks them against 20 detection rules mapped to MITRE
+ATT&CK and a per-host anomaly model, shows alerts live in a dashboard, and can send response
+actions back: end a process, quarantine a file, or isolate the host. Responses only simulate unless
+enabled. Detection is measured with Atomic Red Team; see [detection coverage](coverage.md).
+
+## What it does
+
+| Part | What it does |
+|---|---|
+| Agent | One thread per collector, polling with psutil, file watching with watchdog, autostart checks of Run keys, Startup folders and scheduled tasks. A local log doubles as the send queue, so nothing is lost while the server is down |
+| Transport | Signed batches (HMAC-SHA256, one key per host, 5-minute replay window) over one lasting connection, with backoff |
+| Detection | A small Sigma-like rule language without regular expressions, so attackers cannot stall it with crafted text. Thresholds for bursts such as mass file changes |
+| Anomaly | An Isolation Forest per host over per-minute counts of processes, file writes and connections, written in plain Python |
+| Dashboard | Live alerts over a WebSocket, process trees, an ATT&CK heatmap, and response controls. Plain JavaScript, no build step |
+| Response | End process, quarantine and restore, isolate and release with the Windows Firewall. Every target is checked on the endpoint, and commands are signed, tied to each request and never run twice |
+| Evidence | An append-only log of flagged and quarantined files, each entry chained to the one before by its hash |
+
+![Alerts with a process tree](images/alerts.png)
+
+## Design decisions
+
+- **Safe by default.** Response actions run in `dry_run` unless the agent's own config enables
+  them, and the agent re-checks every target: a reused process ID, a file that changed since the
+  alert, or a system folder all lead to a refusal.
+- **Attacker-controlled text is data.** File names and command lines reach the dashboard only as
+  text, under a strict content security policy. Rules have no regular expressions.
+- **The agent pulls commands.** It opens no port, and still reaches the server while isolated.
+- **Small, pinned dependencies.** No React, no scikit-learn. Windows Smart App Control blocked
+  scikit-learn's compiled files, so the Isolation Forest is about 220 lines of Python.
+- **One phase at a time**, each with tests, docs and a manual check before moving on. The project
+  has about 470 test cases, run on Windows and Linux with Python 3.11 and 3.13, plus an end-to-end test
+  against the Docker image.
+
+## Security
+
+A [threat model](threat-model.md) lists 16 threats with their mitigations. Among them: per-host
+keys with rotation, signed and replay-proof commands, rate limits, a check of the agent's own code,
+and a header that keeps other websites from using a logged-in dashboard. Known limits are stated
+plainly: there is no kernel component, so an administrator can stop or fool the agent, and traffic
+is signed but not encrypted.
+
+## Validation
+
+`validation/Invoke-Validation.ps1` runs every Windows test of Atomic Red Team for the covered
+techniques in a VM, one at a time, and records 2 hours of normal use to count false positives.
+`tools/coverage.py` then matches the alerts to each test's time window. Detection rate, false
+positives, agent CPU and memory, and event latency are in [detection coverage](coverage.md),
+which says so plainly when the lab run is still to be done.
+
+## What was learned
+
+- Polling misses processes that live less than a second; the agent reads the whole process table
+  at once to reduce this, and Sysmon would close the gap.
+- Testing on a real computer found bugs that unit tests did not: a quarantined file kept its old
+  permissions, a restored file was quarantined straight back, and protecting the log's whole folder
+  blocked quarantine in it.
+- Detection logic is easy; trust is hard. Most of the work went into making sure that events,
+  commands and evidence cannot be forged, replayed or quietly changed.
+
+## Next steps
+
+Sysmon ingestion, Sigma rule import, YARA scanning of quarantined files, a Linux agent, and a signed
+evidence report.
