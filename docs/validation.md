@@ -49,9 +49,11 @@ By default it takes every technique from `rules\*.yaml` and every Windows test o
 powershell -ExecutionPolicy Bypass -File .\validation\Invoke-Validation.ps1 -Mode Attacks -ConfirmLabVM
 ```
 
-Each test runs alone, followed by a 20-second pause for the agent to report it, and is then cleaned
-up. Add `-GetPrereqs` if the VM may download what some tests need. Tests that need the internet
-fail on a host-only network. That is expected; the report shows them as not detected.
+Each test runs alone, followed by a 20-second pause for the agent to notice it, and is then cleaned
+up. With about 180 tests this can take two to three hours. A test that needs something the VM does not
+have, such as Office, is not run, and the report says what was missing. Add `-GetPrereqs` if the VM
+may download what some tests need. Tests that download something fail on a host-only network, but
+still run their command, so a rule can detect them.
 
 Both modes save a file in `validation\results\` (ignored by git), and update it as they go. If the
 VM crashes, the results up to then are kept.
@@ -71,7 +73,7 @@ python -m tools.coverage --server http://192.168.56.1:8000 --host LAB-WIN11 --at
 needs only Python. It writes `docs/coverage.md`:
 
 - **Detected** means that a rule for the tested technique raised an alert during the test, or up
-  to 10 seconds after. Other alerts at that time are listed as well.
+  to 20 seconds after. Alerts from its cleanup do not count. Other alerts at that time are listed as well.
 - **False positives** are all alerts during the normal-use period.
 - **Agent use** is average CPU (share of all cores) and peak memory.
 - **Event latency** is the time from an event happening to the server receiving it.

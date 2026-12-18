@@ -68,11 +68,11 @@ def test_alerts_count_only_inside_their_test_window():
     assert missing.detected is None
 
 
-def test_alert_shortly_after_the_window_still_counts():
+def test_alerts_from_the_cleanup_do_not_count():
     rules = [{"id": "SL-006", "techniques": ["T1564.003"]}]
     alerts = [{"rule_id": "SL-006", "event": {"timestamp": at(35)}}]
     [result] = evaluate([lab_test("T1564.003", 1, 0, 30)], rules, alerts)
-    assert result.detected
+    assert result.detected is False
 
 
 def test_latency_is_summarised():

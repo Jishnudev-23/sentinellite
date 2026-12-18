@@ -33,6 +33,9 @@ param(
     [string] $AtomicsFolder = 'C:\AtomicRedTeam\atomics',
     # How long to wait after each test for the agent to notice it and report.
     [int] $SettleSeconds = 20,
+    # How long to wait after each cleanup, so that the next test does not get its alerts. Longer than
+    # the agent's 10 seconds between autostart checks.
+    [int] $CleanupSeconds = 12,
     [int] $TimeoutSeconds = 120,
     # Normal mode: how long to record.
     [int] $Minutes = 120
@@ -119,6 +122,15 @@ function Save-AttackResult {
     })
 }
 
+# What a test needs that this VM does not have, such as Office. Empty if nothing is missing.
+function Get-MissingPrereq($Common) {
+    # Atomic Red Team only prints the answer, so read what it prints.
+    $text = (Invoke-AtomicTest @Common -CheckPrereqs 6>&1 | ForEach-Object { "$_" }) -join ' '
+    if ($text -notmatch 'Prerequisites not met') { return '' }
+    $reasons = ($text -replace 'Try installing prereq.*$', '') -split '\[\*\]' | Select-Object -Skip 1
+    return 'Needs: ' + (($reasons | ForEach-Object { ($_ -replace '\s+', ' ').Trim() }) -join '; ')
+}
+
 # The Atomic Red Team installer puts the module next to the atomics folder, where PowerShell does
 # not look by itself.
 function Find-AtomicModule {
@@ -199,6 +211,16 @@ foreach ($item in $plan) {
     $note = ''
     try {
         if ($GetPrereqs) { Invoke-AtomicTest @common -GetPrereqs | Out-Host }
+        $missing = Get-MissingPrereq $common
+        if ($missing) {
+            Write-Host "Not run. $missing"
+            $tests += [ordered]@{
+                technique = $item.Technique; number = $item.Number; name = $item.Name
+                start = $null; end = $null; ran = $false; note = $missing
+            }
+            Save-AttackResult
+            continue
+        }
         $start = [DateTime]::UtcNow
         Invoke-AtomicTest @common -TimeoutSeconds $TimeoutSeconds | Out-Host
     } catch {
@@ -210,6 +232,7 @@ foreach ($item in $plan) {
     $end = [DateTime]::UtcNow
     $samples += Get-AgentSample
     try { Invoke-AtomicTest @common -Cleanup | Out-Host } catch { Write-Warning "Cleanup failed: $($_.Exception.Message)" }
+    Start-Sleep -Seconds $CleanupSeconds
     $tests += [ordered]@{
         technique = $item.Technique; number = $item.Number; name = $item.Name
         start = $start.ToString('o'); end = $end.ToString('o'); ran = $true; note = $note

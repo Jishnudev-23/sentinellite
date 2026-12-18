@@ -17,14 +17,12 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).parent.parent
 PAGE = 500
-# Events reach the server a few seconds after they happen, so a window also takes a little after.
-GRACE = timedelta(seconds=10)
 
 Fetch = Callable[[str], Any]
 
@@ -89,7 +87,9 @@ def newest_first(fetch: Fetch, path: str, params: dict[str, Any], since: datetim
 
 
 def in_window(stamp: str, start: datetime, end: datetime) -> bool:
-    return start <= parse_time(stamp) <= end + GRACE
+    # Event times are from the agent, and each window already includes time for it to notice. What
+    # comes after is the test's cleanup, which must not count as a detection.
+    return start <= parse_time(stamp) <= end
 
 
 def evaluate(tests: list[dict], rules: list[dict], alerts: list[dict]) -> list[Outcome]:
@@ -172,6 +172,7 @@ def render(
             "|---|---|",
             f"| Techniques detected by at least one test | {len(caught)} of {len(techniques)} |",
             f"| Tests detected by an expected rule | {tests_caught} of {len(ran)} |",
+            f"| Tests not run, see their notes | {len(results) - len(ran)} |",
         ]
         if false_positives is not None and normal:
             hours = (parse_time(normal["end"]) - parse_time(normal["start"])).total_seconds() / 3600
