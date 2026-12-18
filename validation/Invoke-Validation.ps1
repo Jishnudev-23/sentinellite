@@ -120,12 +120,12 @@ function Save-AttackResult {
 
 # The Atomic Red Team installer puts the module next to the atomics folder, where PowerShell does
 # not look by itself.
-function Import-AtomicModule {
+function Find-AtomicModule {
     $installed = Join-Path (Split-Path $AtomicsFolder -Parent) 'invoke-atomicredteam\Invoke-AtomicRedTeam.psd1'
     if (Test-Path $installed) {
-        Import-Module $installed -Global
+        return $installed
     } elseif (Get-Module -ListAvailable invoke-atomicredteam) {
-        Import-Module invoke-atomicredteam -Global
+        return 'invoke-atomicredteam'
     } else {
         throw "Invoke-AtomicRedTeam is not installed: $installed is missing. See docs/validation.md."
     }
@@ -161,7 +161,8 @@ if (-not $ConfirmLabVM) {
 if (-not (Test-VirtualMachine)) {
     throw 'This computer does not look like a virtual machine, so nothing was run.'
 }
-Import-AtomicModule
+# Not inside a function: the types that the module defines would be gone when it returns.
+Import-Module (Find-AtomicModule) -Global
 if (-not $Techniques) { $Techniques = Get-RuleTechnique }
 # "powershell -File" passes T1564.003,T1490 as one text.
 $Techniques = @($Techniques -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
