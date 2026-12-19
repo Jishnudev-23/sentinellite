@@ -48,10 +48,35 @@ is signed but not encrypted.
 ## Validation
 
 `validation/Invoke-Validation.ps1` runs every Windows test of Atomic Red Team for the covered
-techniques in a VM, one at a time, and records 2 hours of normal use to count false positives.
-`tools/coverage.py` then matches the alerts to each test's time window. Detection rate, false
-positives, agent CPU and memory, and event latency are in [detection coverage](coverage.md),
-which says so plainly when the lab run is still to be done.
+techniques in a VM, one at a time, and records normal use to count false positives.
+`tools/coverage.py` then matches the alerts to each test's time window. Every test is listed in
+[detection coverage](coverage.md).
+
+First run, on 19 December 2026, with the rules as they were first written:
+
+| Measure | Result |
+|---|---|
+| Techniques detected by at least one test | 9 of 15 |
+| Tests detected by an expected rule | 33 of 127 (26%) |
+| Alerts in 1 hour of normal use | 0 |
+| Agent: average CPU, peak memory | 2.2% of 2 cores, 56 MB |
+| Event latency, median and 95th percentile | 1.2 s, 7.7 s |
+
+Why tests were missed:
+
+- **The agent never saw the process.** In 20 of the 127 tests it recorded none of the processes the
+  test started, because it looks twice a second and they ended sooner. In other tests it missed
+  only the one that mattered, such as `certutil -decode`.
+- **The rule is too narrow.** The rundll32 rule caught none of the tests that use built-in DLLs, such as
+  `rundll32 url.dll,FileProtocolHandler`. The shadow copy rule does not know the PowerShell way.
+- **Nothing looks there.** The agent does not watch the Winlogon keys, or `C:\`, where one
+  ransomware test writes its files.
+- **The lab has no internet**, so tests that download their next stage stop after the first step.
+
+Three kinds of false alarm showed up outside the hour of normal use: Microsoft Defender and
+Microsoft Office updating their own scheduled tasks, and Edge adding a Run key. One quiet hour is too
+short to call the false positive rate zero. Microsoft Defender was on, and probably blocked the 18 tests
+that did not start; they are left out of the rate.
 
 ## What was learned
 

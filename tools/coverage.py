@@ -8,6 +8,7 @@ rule covers and which tests are still to run. Only the Python standard library i
 """
 
 import argparse
+import csv
 import json
 import os
 import statistics
@@ -17,7 +18,7 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -252,6 +253,43 @@ def load(path: Path | None) -> dict | None:
     return json.loads(path.read_text("utf-8-sig")) if path else None
 
 
+def exit_codes(path: Path | None) -> list[tuple[datetime, str, str, str]]:
+    """Time, technique, test number and exit code from Atomic Red Team's own log."""
+    if not path:
+        return []
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        return [
+            (
+                parse_time(row["Execution Time (UTC)"]),
+                row["Technique"],
+                row["Test Number"],
+                row["ExitCode"],
+            )
+            for row in csv.DictReader(file)
+        ]
+
+
+def annotate(attacks: dict, codes: list[tuple[datetime, str, str, str]]) -> None:
+    """Say which tests never started, and which ended with an error.
+
+    Only the first kind is left out of the detection rate: nothing happened that a rule could see.
+    A test that ended with an error may still have done part of its work, so it counts.
+    """
+    for test in attacks["tests"]:
+        if not test.get("ran"):
+            continue
+        if (test.get("note") or "").startswith("Error:"):
+            test["ran"] = False
+            test["note"] = "Did not start: blocked, most likely by Microsoft Defender"
+            continue
+        start, end = parse_time(test["start"]), parse_time(test["end"])
+        for when, technique, number, code in codes:
+            same = technique == test["technique"] and number == str(test["number"])
+            # The log has whole seconds.
+            if same and (start - timedelta(seconds=1)) <= when <= end and code not in ("", "0"):
+                test["note"] = f"{test.get('note') or ''} Ended with exit code {code}".strip()
+
+
 def build(fetch: Fetch, host: str | None, attacks: dict | None, normal: dict | None) -> str:
     rules = fetch("/rules")
     titles = {rule["id"]: rule["title"] for rule in rules}
@@ -287,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--server", default="http://127.0.0.1:8000")
     parser.add_argument("--host", help="the agent's host_id, if not the computer name")
     parser.add_argument("--attacks", type=Path, help="result file of the attacks run")
+    parser.add_argument("--log", type=Path, help="Atomic Red Team's execution log, for exit codes")
     parser.add_argument("--normal", type=Path, help="result file of the normal-use run")
     parser.add_argument("--out", type=Path, default=ROOT / "docs" / "coverage.md")
     args = parser.parse_args(argv)
@@ -297,7 +336,10 @@ def main(argv: list[str] | None = None) -> int:
     if not key:
         print("Set SENTINEL_ADMIN_KEY to the server's admin key.", file=sys.stderr)
         return 2
-    report = build(server_fetch(args.server, key), args.host, load(args.attacks), load(args.normal))
+    attacks = load(args.attacks)
+    if attacks:
+        annotate(attacks, exit_codes(args.log))
+    report = build(server_fetch(args.server, key), args.host, attacks, load(args.normal))
     args.out.write_text(report, "utf-8", newline="\n")
     print(f"Wrote {args.out}")
     return 0

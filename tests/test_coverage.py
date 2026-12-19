@@ -3,6 +3,7 @@
 import json
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from test_rules import data_for
@@ -144,3 +145,31 @@ def test_notes_cannot_break_the_table(note):
     rendered = coverage.render([], [Outcome("T1", 1, "x", [], note=note)], None, None, None, {}, {})
     row = next(line for line in rendered.splitlines() if line.startswith("| T1 |"))
     assert len(re.findall(r"(?<!\\)\|", row)) == 7  # still seven columns
+
+
+def test_blocked_tests_do_not_count_and_errors_are_noted(tmp_path: Path) -> None:
+    def ran(number: int, note: str = "") -> dict:
+        return {
+            "technique": "T1105",
+            "number": number,
+            "name": "Test",
+            "start": "2026-12-19T02:00:00.5Z",
+            "end": "2026-12-19T02:01:00Z",
+            "ran": True,
+            "note": note,
+        }
+
+    log = tmp_path / "log.csv"
+    log.write_text(
+        "Execution Time (UTC),Technique,Test Number,ExitCode\n"
+        "2026-12-18T02:00:30Z,T1105,1,7\n"  # from an earlier run
+        "2026-12-19T02:00:30Z,T1105,1,0\n"
+        "2026-12-19T02:00:00Z,T1105,2,6\n",
+        "utf-8-sig",
+    )
+    attacks = {"tests": [ran(1), ran(2), ran(3, "Error: Access is denied")]}
+    coverage.annotate(attacks, coverage.exit_codes(log))
+    first, second, third = attacks["tests"]
+    assert first["ran"] and first["note"] == ""
+    assert second["ran"] and second["note"] == "Ended with exit code 6"
+    assert not third["ran"] and third["note"].startswith("Did not start")

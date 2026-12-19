@@ -69,8 +69,12 @@ Copy the result files to the computer with this folder, then, with the server's 
 $env:SENTINEL_ADMIN_KEY = 'paste the admin key'
 ```
 ```powershell
-python -m tools.coverage --server http://192.168.56.1:8000 --host LAB-WIN11 --attacks validation\results\attacks-....json --normal validation\results\normal-....json
+python -m tools.coverage --server http://192.168.56.1:8000 --host LAB-WIN11 --attacks validation\results\attacks-....json --log validation\results\execution-log.csv --normal validation\results\normal-....json
 ```
+
+`--log` is optional: it is Atomic Red Team's own log, `%TEMP%\Invoke-AtomicTest-ExecutionLog.csv` in
+the VM, and adds the exit code of tests that ended with an error. Those still count. Tests that could
+not start at all, usually because Microsoft Defender blocked them, do not.
 
 `--host` is the agent's `host_id`, which is the computer name unless set in its config. The tool
 needs only Python. It writes `docs/coverage.md`:
