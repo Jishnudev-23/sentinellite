@@ -28,5 +28,6 @@ TECHNIQUES = {
     "T1486": ("Data Encrypted for Impact", "Impact"),
     "T1490": ("Inhibit System Recovery", "Impact"),
     "T1547.001": ("Registry Run Keys and Startup Folder", "Persistence"),
+    "T1547.004": ("Winlogon Helper DLL", "Persistence"),
     "T1564.003": ("Hidden Window", "Defense Evasion"),
 }

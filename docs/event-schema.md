@@ -91,7 +91,7 @@ example on this page, so change the two together.
 
 | Field | Type | Nullable | Notes |
 |---|---|---|---|
-| `mechanism` | string | no | `run_key`, `startup_folder`, `scheduled_task`, `cron` or `systemd` |
+| `mechanism` | string | no | `run_key`, `logon_setting`, `startup_folder`, `scheduled_task`, `cron` or `systemd` |
 | `location` | string | no | Registry key and value name, file path or task path |
 | `value` | string | yes | The command or target that will run |
 | `process_name` | string | yes | Usually null: comparing snapshots does not show who made the change |

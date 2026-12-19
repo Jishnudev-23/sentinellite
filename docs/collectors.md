@@ -48,7 +48,10 @@ Settings are optional, see [`config.example.toml`](../config.example.toml).
 ## Persistence
 
 - Checks these every 10 seconds and reports entries that are new or now run something else:
-  - `run_key`: Run, RunOnce and Policies Run keys of the computer and of logged-in users
+  - `run_key`: Run, RunOnce, RunOnceEx and Policies Run keys of the computer and of logged-in users
+  - `logon_setting`: single values that decide what starts at boot or logon, such as the Winlogon
+    shell, the boot programs and the place of the Startup folder. Reported only if it is not what
+    Windows sets itself
   - `startup_folder`: files in the Startup folders
   - `scheduled_task`: tasks from the Task Scheduler, including hidden ones
 - Run keys of users appear as `HKU\<user SID>\...`, which is the same place as that user's

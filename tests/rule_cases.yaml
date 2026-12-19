@@ -20,6 +20,7 @@ SL-002:
 SL-003:
   match:
     - {parent_name: WmiPrvSE.exe, name: cmd.exe}
+    - {parent_name: WmiPrvSE.exe, name: notepad.exe}
   no_match:
     - {parent_name: WmiPrvSE.exe, name: MpCmdRun.exe}
     - {parent_name: svchost.exe, name: cmd.exe}
@@ -39,6 +40,7 @@ SL-005:
   match:
     - {name: powershell.exe, cmdline: powershell Invoke-WebRequest http://lab.test/a.txt}
     - {name: powershell.exe, cmdline: 'powershell (New-Object Net.WebClient).DownloadString("http://lab.test")'}
+    - {name: powershell.exe, cmdline: powershell New-Object -ComObject MsXml2.ServerXmlHttp}
   no_match:
     - {name: powershell.exe, cmdline: powershell Get-ChildItem}
     - {name: curl.exe, cmdline: curl http://lab.test/iwr }
@@ -88,7 +90,9 @@ SL-011:
 SL-012:
   match:
     - {name: schtasks.exe, cmdline: schtasks /Create /tn Test /tr notepad.exe /sc daily}
+    - {name: schtasks.exe, cmdline: schtasks /change /tn Test /tr calc.exe}
   no_match:
+    - {name: schtasks.exe, cmdline: 'schtasks.exe /change /tn "Microsoft\Office\Office Automatic Updates 2.0" /enable'}
     - {name: schtasks.exe, cmdline: schtasks /query}
     - {name: mkdir.exe, cmdline: mkdir /create}
 
@@ -97,7 +101,9 @@ SL-013:
     - {name: svchost.exe, exe_path: 'C:\Users\student\AppData\Local\Temp\svchost.exe'}
     - {name: explorer.exe, exe_path: 'C:\Temp\explorer.exe'}
     - {name: lsass.exe, exe_path: 'C:\Users\Public\C\Windows\System32\lsass.exe'}
+    - {name: rundll32.exe, exe_path: 'C:\Users\student\rundll32.exe'}
   no_match:
+    - {name: powershell.exe, exe_path: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'}
     - {name: svchost.exe, exe_path: 'C:\WINDOWS\system32\svchost.exe'}
     - {name: explorer.exe, exe_path: 'C:\Windows\explorer.exe'}
     - {name: lsass.exe, exe_path: null}
@@ -107,7 +113,10 @@ SL-014:
   match:
     - {name: certutil.exe, cmdline: certutil -urlcache -f http://lab.test/a a.txt}
     - {name: certutil.exe, cmdline: certutil -decode a.txt b.txt}
+    - {name: cmd.exe, cmdline: cmd /c certutil -decode a.txt b.txt}
   no_match:
+    - {name: cmd.exe, cmdline: cmd /c certutil -store my}
+    - {name: notepad.exe, cmdline: notepad certutil -decode notes.txt}
     - {name: certutil.exe, cmdline: certutil -hashfile a.txt SHA256}
 
 SL-015:
@@ -152,6 +161,68 @@ SL-020:
     - {name: vssadmin.exe, cmdline: vssadmin delete shadows /all}
     - {name: WMIC.exe, cmdline: wmic shadowcopy delete}
     - {name: bcdedit.exe, cmdline: 'bcdedit /set {default} recoveryenabled No'}
+    - {name: cmd.exe, cmdline: 'cmd /c bcdedit /set {default} recoveryenabled no'}
+    - {name: cmd.exe, cmdline: cmd /c vssadmin delete shadows /all}
+    - {name: wbadmin.exe, cmdline: wbadmin delete catalog -quiet}
+    - {name: powershell.exe, cmdline: 'powershell Get-WmiObject Win32_Shadowcopy | ForEach-Object {$_.Delete()}'}
+    - {name: reg.exe, cmdline: 'reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore" /v DisableSR /d 1'}
+    - {name: schtasks.exe, cmdline: 'schtasks /Change /TN "\Microsoft\Windows\SystemRestore\SR" /disable'}
+    - {name: sc.exe, cmdline: 'sc config VSS start= disabled'}
+    - {name: cmd.exe, cmdline: 'cmd /c del /s /f /q c:\*.VHD c:\*.bkf'}
   no_match:
     - {name: vssadmin.exe, cmdline: vssadmin list shadows}
     - {name: WMIC.exe, cmdline: wmic shadowcopy list}
+    - {name: powershell.exe, cmdline: powershell Get-CimInstance Win32_ShadowCopy}
+    - {name: cmd.exe, cmdline: 'cmd /c del /s /q C:\build\*.obj'}
+    - {name: sc.exe, cmdline: sc query VSS}
+
+SL-021:
+  match:
+    - {name: rundll32.exe, cmdline: 'rundll32.exe url.dll,FileProtocolHandler calc.exe'}
+    - {name: rundll32.exe, cmdline: 'rundll32.exe shell32.dll,Control_RunDLL C:\App\a.dll'}
+    - {name: rundll32.exe, cmdline: 'rundll32.exe C:\App\a.dll,#2'}
+    - {name: InfDefaultInstall.exe, cmdline: 'InfDefaultInstall.exe C:\App\a.inf'}
+    - {name: msedge.exe, cmdline: 'msedge.exe "--gpu-launcher=C:\Windows\System32\calc.exe &&"'}
+  no_match:
+    - {name: rundll32.exe, cmdline: 'rundll32.exe shell32.dll,Control_RunDLL desk.cpl'}
+    - {name: rundll32.exe, cmdline: 'rundll32.exe shell32.dll,#61'}
+    - {name: rundll32.exe, cmdline: 'rundll32.exe C:\Windows\system32\PcaSvc.dll,PcaPatchSdbTask'}
+    - {name: msedge.exe, cmdline: msedge.exe --type=gpu-process}
+
+SL-022:
+  match:
+    - {parent_name: regsvr32.exe, name: calc.exe}
+    - {parent_name: mshta.exe, name: powershell.exe}
+  no_match:
+    - {parent_name: regsvr32.exe, name: regsvr32.exe}
+    - {parent_name: mshta.exe, name: WerFault.exe}
+    - {parent_name: explorer.exe, name: calc.exe}
+
+SL-023:
+  match:
+    - {name: bitsadmin.exe, cmdline: 'bitsadmin /transfer job http://lab.test/a.txt C:\a.txt'}
+    - {name: certreq.exe, cmdline: 'certreq -Post -config https://lab.test a.ini b.txt'}
+    - {name: finger.exe, cmdline: finger a@lab.test}
+    - {name: curl.exe, cmdline: 'C:\Windows\System32\curl.exe http://lab.test/a.dll -o a.dll'}
+    - {name: curl.exe, cmdline: 'curl.exe http://lab.test/a -o b.exe'}
+  no_match:
+    - {name: bitsadmin.exe, cmdline: bitsadmin /list}
+    - {name: certreq.exe, cmdline: certreq -new a.inf}
+    - {name: curl.exe, cmdline: 'C:\Windows\System32\curl.exe http://lab.test/data.json'}
+    - {name: curl.exe, cmdline: 'C:\Windows\System32\curl.exe'}
+    - {name: MpCmdRun.exe, cmdline: MpCmdRun.exe -SignatureUpdate}
+
+SL-024:
+  match:
+    - {name: conhost.exe, cmdline: conhost.exe --headless calc.exe}
+    - {name: powershell.exe, cmdline: 'powershell.exe & {conhost.exe --headless calc.exe}'}
+  no_match:
+    - {name: conhost.exe, cmdline: 'conhost.exe --headless --width 120 --height 30 --signal 0x8 --server 0x9'}
+    - {name: conhost.exe, cmdline: '\??\C:\WINDOWS\system32\conhost.exe 0x4'}
+    - {name: chrome.exe, cmdline: chrome.exe --headless}
+
+SL-025:
+  match:
+    - {mechanism: logon_setting}
+  no_match:
+    - {mechanism: run_key}

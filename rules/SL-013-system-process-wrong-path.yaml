@@ -20,6 +20,14 @@ detection:
       - taskhostw.exe
       - dllhost.exe
       - explorer.exe
+      - cmd.exe
+      - powershell.exe
+      - rundll32.exe
+      - regsvr32.exe
+      - mshta.exe
+      - wscript.exe
+      - cscript.exe
+      - certutil.exe
     exe_path|exists: true
   system_folder:
     exe_path|startswith: ['C:\Windows\System32\', 'C:\Windows\SysWOW64\', 'C:\Windows\WinSxS\', '\SystemRoot\System32\']

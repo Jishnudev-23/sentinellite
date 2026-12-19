@@ -4,6 +4,7 @@ Each function returns {location: value}, where value is what will run, or None i
 An OSError means the source could not be read at all.
 """
 
+import os
 import sys
 from collections.abc import Callable
 from xml.etree import ElementTree
@@ -25,30 +26,98 @@ RUN_KEYS = [
     for software in (r"Software", r"Software\WOW6432Node")
     for key in ("Run", "RunOnce", r"Policies\Explorer\Run")
 ]
+RUN_ONCE_EX = rf"Software\{_CURRENT_VERSION}\RunOnceEx"
+_WINDOWS_NT = r"Software\Microsoft\Windows NT\CurrentVersion"
+_CONTROL = r"System\CurrentControlSet\Control"
+_SHELL_FOLDERS = rf"Software\{_CURRENT_VERSION}\Explorer\User Shell Folders"
+_START_MENU = r"Microsoft\Windows\Start Menu\Programs\Startup"
+
+# Single values that decide what starts at boot or logon: key, value name, and what Windows sets.
+# The usual value is left out of the entries, so that a user logging in does not look like a change.
+MACHINE_SETTINGS: list[tuple[str, str, list[str]]] = [
+    (rf"{_WINDOWS_NT}\Winlogon", "Shell", ["explorer.exe"]),
+    (
+        rf"{_WINDOWS_NT}\Winlogon",
+        "Userinit",
+        [r"%SystemRoot%\system32\userinit.exe,", r"%SystemRoot%\system32\userinit.exe"],
+    ),
+    (_SHELL_FOLDERS, "Common Startup", [rf"%ProgramData%\{_START_MENU}"]),
+    (rf"{_CONTROL}\Session Manager", "BootExecute", ["autocheck autochk *"]),
+    (rf"{_CONTROL}\BootVerificationProgram", "ImagePath", []),
+    (rf"{_CONTROL}\Terminal Server\Wds\rdpwd", "StartupPrograms", ["rdpclip"]),
+]
+USER_SETTINGS: list[tuple[str, str, list[str]]] = [
+    (rf"{_WINDOWS_NT}\Winlogon", "Shell", ["explorer.exe"]),
+    (rf"{_WINDOWS_NT}\Winlogon", "Userinit", []),
+    (rf"{_WINDOWS_NT}\Windows", "Load", [""]),
+    (rf"{_WINDOWS_NT}\Windows", "Run", [""]),
+    (_SHELL_FOLDERS, "Startup", [rf"%USERPROFILE%\AppData\Roaming\{_START_MENU}"]),
+]
 _TASK_XML = "{http://schemas.microsoft.com/windows/2004/02/mit/task}"
 _INCLUDE_HIDDEN_TASKS = 1
 
 
-def read_run_keys() -> Entries:
-    """Run keys of the computer and of every user who is logged in and readable."""
+def _hives() -> list[tuple[str, int, str]]:
+    """The computer, then every user who is logged in: label, hive and start of the key path."""
     hives = [("HKLM", winreg.HKEY_LOCAL_MACHINE, "")]
     with winreg.OpenKey(winreg.HKEY_USERS, "") as users:
         for index in range(winreg.QueryInfoKey(users)[0]):
             sid = winreg.EnumKey(users, index)
             if not sid.endswith("_Classes"):
                 hives.append((rf"HKU\{sid}", winreg.HKEY_USERS, sid + "\\"))
+    return hives
 
+
+def _read_values(hive: int, prefix: str, label: str, key_path: str, depth: int = 0) -> Entries:
+    """All values of a key, and of the keys below it down to the given depth."""
     entries: Entries = {}
-    for label, hive, prefix in hives:
+    try:
+        with winreg.OpenKey(hive, prefix + key_path) as key:
+            subkeys, values, _ = winreg.QueryInfoKey(key)
+            for index in range(values):
+                name, value, _ = winreg.EnumValue(key, index)
+                location = rf"{label}\{key_path}\{name or '(Default)'}"
+                entries[location] = None if value is None else str(value)
+            below = [winreg.EnumKey(key, index) for index in range(subkeys)] if depth else []
+    except OSError:
+        return entries  # missing key, or another user's that we may not read
+    for name in below:
+        entries.update(_read_values(hive, prefix, label, rf"{key_path}\{name}", depth - 1))
+    return entries
+
+
+def read_run_keys() -> Entries:
+    """Run keys of the computer and of every user who is logged in and readable."""
+    entries: Entries = {}
+    for label, hive, prefix in _hives():
         for key_path in RUN_KEYS:
+            entries.update(_read_values(hive, prefix, label, key_path))
+        # RunOnceEx keeps its commands in numbered keys, which can have a Depend key.
+        entries.update(_read_values(hive, prefix, label, RUN_ONCE_EX, depth=2))
+    return entries
+
+
+def is_usual(value: str, usual: list[str]) -> bool:
+    def plain(text: str) -> str:
+        return os.path.expandvars(text).strip().lower()
+
+    return plain(value) in [plain(text) for text in usual]
+
+
+def read_logon_settings() -> Entries:
+    """Values that replace or add to what Windows starts, if they are not the usual ones."""
+    entries: Entries = {}
+    for label, hive, prefix in _hives():
+        settings = MACHINE_SETTINGS if label == "HKLM" else USER_SETTINGS
+        for key_path, name, usual in settings:
             try:
                 with winreg.OpenKey(hive, prefix + key_path) as key:
-                    for index in range(winreg.QueryInfoKey(key)[1]):
-                        name, value, _ = winreg.EnumValue(key, index)
-                        location = rf"{label}\{key_path}\{name or '(Default)'}"
-                        entries[location] = None if value is None else str(value)
+                    value, _ = winreg.QueryValueEx(key, name)
             except OSError:
-                continue  # missing key, or another user's that we may not read
+                continue  # not set, or not readable
+            text = "; ".join(value) if isinstance(value, list) else str(value)
+            if not is_usual(text, usual):
+                entries[rf"{label}\{key_path}\{name}"] = text
     return entries
 
 
@@ -110,6 +179,7 @@ def autostart_sources() -> dict[str, Callable[[], Entries]]:
         return {}  # cron and systemd come with Linux support
     return {
         "run_key": read_run_keys,
+        "logon_setting": read_logon_settings,
         "startup_folder": read_startup_folders,
         "scheduled_task": read_scheduled_tasks,
     }

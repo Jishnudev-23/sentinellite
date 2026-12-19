@@ -77,7 +77,9 @@ class FileData(_Model):
 
 
 class PersistenceData(_Model):
-    mechanism: Literal["run_key", "startup_folder", "scheduled_task", "cron", "systemd"]
+    mechanism: Literal[
+        "run_key", "logon_setting", "startup_folder", "scheduled_task", "cron", "systemd"
+    ]
     location: PathText
     value: LongText | None
     process_name: Name | None

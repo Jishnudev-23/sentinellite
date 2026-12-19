@@ -73,8 +73,8 @@ python -m tools.coverage --server http://192.168.56.1:8000 --host LAB-WIN11 --at
 ```
 
 `--log` is optional: it is Atomic Red Team's own log, `%TEMP%\Invoke-AtomicTest-ExecutionLog.csv` in
-the VM, and adds the exit code of tests that ended with an error. Those still count. Tests that could
-not start at all, usually because Microsoft Defender blocked them, do not.
+the VM, and adds the exit code of tests that ended with an error. Those still count. Tests that were
+blocked, usually by Microsoft Defender, do not.
 
 `--host` is the agent's `host_id`, which is the computer name unless set in its config. The tool
 needs only Python. It writes `docs/coverage.md`:
@@ -84,5 +84,17 @@ needs only Python. It writes `docs/coverage.md`:
 - **False positives** are all alerts during the normal-use period.
 - **Agent use** is average CPU (share of all cores) and peak memory.
 - **Event latency** is the time from an event happening to the server receiving it.
+
+### Try changed rules without a new run
+
+The server keeps every event, so changed rules can be checked against the recorded ones. This only
+reads the database:
+
+```powershell
+python -m tools.replay --database lab.db --host Windows --attacks validation\results\attacks-....json --log validation\results\execution-log.csv --normal validation\results\normal-....json
+```
+
+It prints the detection rate, the missed tests, and the alerts outside the tests. It cannot show what
+the agent never recorded, so confirm a change with a real run.
 
 Add notes to misses, for example why a rule did not fire, then revert the VM to its snapshot.

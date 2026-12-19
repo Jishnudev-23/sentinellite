@@ -9,7 +9,7 @@ for each match, linked to the event. Read them with `GET /alerts` and `GET /rule
 |---|---|---|---|---|
 | SL-001 | Office application started a shell or script host | T1204.002, T1059 | high | process |
 | SL-002 | Browser started a shell or script host | T1204.002, T1059 | medium | process |
-| SL-003 | WMI started a shell | T1047 | medium | process |
+| SL-003 | WMI started a program | T1047 | medium | process |
 | SL-004 | PowerShell with an encoded command | T1059.001, T1027.010 | high | process |
 | SL-005 | PowerShell downloads from the internet | T1059.001, T1105 | medium | process |
 | SL-006 | PowerShell with a hidden window | T1564.003, T1059.001 | medium | process |
@@ -27,6 +27,11 @@ for each match, linked to the event. Read them with `GET /alerts` and `GET /rule
 | SL-018 | Outbound connection from a process that rarely needs one | T1071, T1218 | medium | network |
 | SL-019 | Many files changed in a short time | T1486 | critical | file |
 | SL-020 | Backups or recovery disabled | T1490 | critical | process |
+| SL-021 | Windows tool used to run other code | T1218, T1218.011 | medium | process |
+| SL-022 | Program started by a Windows tool that rarely starts any | T1218, T1218.005, T1218.010 | medium | process |
+| SL-023 | Windows tool used to download a file | T1105 | medium | process |
+| SL-024 | Program hidden with conhost | T1564.003 | high | process |
+| SL-025 | Windows logon or startup setting changed | T1547.001, T1547.004 | high | persistence |
 
 Each rule file also describes why it matters and its likely false alarms.
 
@@ -74,7 +79,9 @@ Add cases to `tests/rule_cases.yaml` and a row to the table above; the tests req
 - **Rules match names, so renaming a program avoids many of them.** Renaming PowerShell to
   `a.exe` avoids SL-004 to SL-006, for example.
 - **Command lines can be disguised**, such as with extra quotes or variables.
-- **Rules see only what the agent saw.** See the limits in [collectors](collectors.md).
+- **Rules see only what the agent saw.** See the limits in [collectors](collectors.md). SL-014,
+  SL-020 and SL-024 also check the shell command that starts a tool, because the tool itself often
+  ends before the agent looks. Both can raise an alert for the same action.
 - **Threshold counts are lost when the server restarts.**
 - **SL-019 covers only watched folders.** Add folders such as Documents to `watch_paths`.
 

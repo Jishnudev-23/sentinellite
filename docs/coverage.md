@@ -15,7 +15,7 @@ Attack run on `WINDOWS` from 2026-12-19T01:38:42.5619629Z to 2026-12-19T04:03:44
 | False positives in 1.0 hours of normal use | 0 |
 | Agent during attacks: average CPU, peak memory | 2.21% of 2 cores, 55.9 MB |
 | Agent during normal use: average CPU, peak memory | 1.97% of 2 cores, 55 MB |
-| Event latency, median and 95th percentile | 1.2 s, 7.7 s (6251 events) |
+| Event latency, median and 95th percentile | 1.3 s, 7.7 s (6264 events) |
 
 ## Results by test
 
@@ -55,16 +55,16 @@ the same time are listed too: they may be from the test or from the computer its
 | T1053.005 | 13. Turla Topinambour Dropper and Scheduled Task Persistence | SL-011, SL-012 | SL-011 | Yes |  |
 | T1053.005 | 14. Turla KopiLuwak Scheduled Task for JavaScript Stager | SL-011, SL-012 | SL-011 | Yes |  |
 | T1059 | 1. AutoIt Script Execution | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Needs: AutoIt executable file must exist on disk at the specified location (C:\Program Files (x86)\AutoIt3\AutoIt3.exe) |
-| T1059.001 | 1. Mimikatz | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1059.001 | 1. Mimikatz | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1059.001 | 2. Run BloodHound from local disk | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Needs: SharpHound.ps1 must be located at "C:\AtomicRedTeam\atomics\..\ExternalPayloads\SharpHound.ps1" |
-| T1059.001 | 3. Run Bloodhound from Memory using Download Cradle | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
-| T1059.001 | 4. Mimikatz - Cradlecraft PsSendKeys | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
-| T1059.001 | 5. Invoke-AppPathBypass | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1059.001 | 3. Run Bloodhound from Memory using Download Cradle | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Blocked, most likely by Microsoft Defender |
+| T1059.001 | 4. Mimikatz - Cradlecraft PsSendKeys | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Blocked, most likely by Microsoft Defender |
+| T1059.001 | 5. Invoke-AppPathBypass | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1059.001 | 6. Powershell MsXml COM object - with prompt | SL-001, SL-002, SL-004, SL-005, SL-006 | None | No | Ended with exit code 1 |
 | T1059.001 | 7. Powershell XML requests | SL-001, SL-002, SL-004, SL-005, SL-006 | None | No | Ended with exit code 255 |
-| T1059.001 | 8. Powershell invoke mshta.exe download | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1059.001 | 8. Powershell invoke mshta.exe download | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1059.001 | 9. Powershell Invoke-DownloadCradle | SL-001, SL-002, SL-004, SL-005, SL-006 | None | No |  |
-| T1059.001 | 10. PowerShell Fileless Script Execution | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1059.001 | 10. PowerShell Fileless Script Execution | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1059.001 | 11. NTFS Alternate Data Stream Access | SL-001, SL-002, SL-004, SL-005, SL-006 | None | No |  |
 | T1059.001 | 12. PowerShell Session Creation and Use | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Needs: PSRemoting must be enabled |
 | T1059.001 | 13. ATHPowerShellCommandLineParameter -Command parameter variations | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Needs: The AtomicTestHarnesses module must be installed and Out-ATHPowerShellCommandLineParameter must be exported in the module. |
@@ -72,19 +72,19 @@ the same time are listed too: they may be from the test or from the computer its
 | T1059.001 | 15. ATHPowerShellCommandLineParameter -EncodedCommand parameter variations | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Needs: The AtomicTestHarnesses module must be installed and Out-ATHPowerShellCommandLineParameter must be exported in the module. |
 | T1059.001 | 16. ATHPowerShellCommandLineParameter -EncodedCommand parameter variations with encoded arguments | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Needs: The AtomicTestHarnesses module must be installed and Out-ATHPowerShellCommandLineParameter must be exported in the module. |
 | T1059.001 | 17. PowerShell Command Execution | SL-001, SL-002, SL-004, SL-005, SL-006 | SL-004 | Yes |  |
-| T1059.001 | 18. PowerShell Invoke Known Malicious Cmdlets | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
-| T1059.001 | 19. PowerUp Invoke-AllChecks | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
-| T1059.001 | 20. Abuse Nslookup with DNS Records | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1059.001 | 18. PowerShell Invoke Known Malicious Cmdlets | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Blocked, most likely by Microsoft Defender |
+| T1059.001 | 19. PowerUp Invoke-AllChecks | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Blocked, most likely by Microsoft Defender |
+| T1059.001 | 20. Abuse Nslookup with DNS Records | SL-001, SL-002, SL-004, SL-005, SL-006 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1059.001 | 21. SOAPHound - Dump BloodHound Data | SL-001, SL-002, SL-004, SL-005, SL-006 | None | No |  |
 | T1059.001 | 22. SOAPHound - Build Cache | SL-001, SL-002, SL-004, SL-005, SL-006 | None | No |  |
 | T1071 | 1. Telnet C2 | SL-018 | None | Not run | Needs: A command and control (C2) server can be established by running C:\AtomicRedTeam\atomics\T1071\bin\telnet_server.exe on a specified server with a specified IP that must be reachable by a client (telnet_client.exe) |
-| T1105 | 7. certutil download (urlcache) | SL-005, SL-007, SL-014 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
-| T1105 | 8. certutil download (verifyctl) | SL-005, SL-007, SL-014 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1105 | 7. certutil download (urlcache) | SL-005, SL-007, SL-014 | None | Not run | Blocked, most likely by Microsoft Defender |
+| T1105 | 8. certutil download (verifyctl) | SL-005, SL-007, SL-014 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1105 | 9. Windows - BITSAdmin BITS Download | SL-005, SL-007, SL-014 | None | No |  |
 | T1105 | 10. Windows - PowerShell Download | SL-005, SL-007, SL-014 | SL-005 | Yes |  |
 | T1105 | 11. OSTAP Worming Activity | SL-005, SL-007, SL-014 | None | No |  |
 | T1105 | 12. svchost writing a file to a UNC path | SL-005, SL-007, SL-014 | None | No |  |
-| T1105 | 13. Download a File with Windows Defender MpCmdRun.exe | SL-005, SL-007, SL-014 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1105 | 13. Download a File with Windows Defender MpCmdRun.exe | SL-005, SL-007, SL-014 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1105 | 15. File Download via PowerShell | SL-005, SL-007, SL-014 | SL-005 | Yes |  |
 | T1105 | 16. File download with finger.exe on Windows | SL-005, SL-007, SL-014 | None | No |  |
 | T1105 | 17. Download a file with IMEWDBLD.exe | SL-005, SL-007, SL-014 | None | No |  |
@@ -139,7 +139,7 @@ the same time are listed too: they may be from the test or from the computer its
 | T1218 | 14. Provlaunch.exe Executes Arbitrary Command via Registry Key | SL-015, SL-016, SL-017, SL-018 | None | No | Ended with exit code -2147021886 |
 | T1218 | 15. LOLBAS Msedge to Spawn Process | SL-015, SL-016, SL-017, SL-018 | None | No |  |
 | T1218 | 16. System Binary Proxy Execution - Wlrmdr Lolbin | SL-015, SL-016, SL-017, SL-018 | None | No |  |
-| T1218.005 | 1. Mshta executes JavaScript Scheme Fetch Remote Payload With GetObject | SL-015, SL-018 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1218.005 | 1. Mshta executes JavaScript Scheme Fetch Remote Payload With GetObject | SL-015, SL-018 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1218.005 | 2. Mshta executes VBScript to execute malicious command | SL-015, SL-018 | SL-015 | Yes |  |
 | T1218.005 | 3. Mshta Executes Remote HTML Application (HTA) | SL-015, SL-018 | SL-005, SL-007, SL-010 | No |  |
 | T1218.005 | 4. Invoke HTML Application - Jscript Engine over Local UNC Simulating Lateral Movement | SL-015, SL-018 | None | Not run | Needs: The AtomicTestHarnesses module must be installed and Invoke-ATHHTMLApplication must be exported in the module. |
@@ -148,15 +148,15 @@ the same time are listed too: they may be from the test or from the computer its
 | T1218.005 | 7. Invoke HTML Application - JScript Engine with Rundll32 and Inline Protocol Handler | SL-015, SL-018 | None | Not run | Needs: The AtomicTestHarnesses module must be installed and Invoke-ATHHTMLApplication must be exported in the module. |
 | T1218.005 | 8. Invoke HTML Application - JScript Engine with Inline Protocol Handler | SL-015, SL-018 | None | Not run | Needs: The AtomicTestHarnesses module must be installed and Invoke-ATHHTMLApplication must be exported in the module. |
 | T1218.005 | 9. Invoke HTML Application - Simulate Lateral Movement over UNC Path | SL-015, SL-018 | None | Not run | Needs: The AtomicTestHarnesses module must be installed and Invoke-ATHHTMLApplication must be exported in the module. |
-| T1218.005 | 10. Mshta used to Execute PowerShell | SL-015, SL-018 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1218.005 | 10. Mshta used to Execute PowerShell | SL-015, SL-018 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1218.010 | 1. Regsvr32 local COM scriptlet execution | SL-017, SL-018 | SL-017 | Yes | Ended with exit code 5 |
-| T1218.010 | 2. Regsvr32 remote COM scriptlet execution | SL-017, SL-018 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1218.010 | 2. Regsvr32 remote COM scriptlet execution | SL-017, SL-018 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1218.010 | 3. Regsvr32 local DLL execution | SL-017, SL-018 | None | No |  |
 | T1218.010 | 4. Regsvr32 Registering Non DLL | SL-017, SL-018 | None | Not run | Needs: Test requires a renamed dll file |
 | T1218.010 | 5. Regsvr32 Silent DLL Install Call DllRegisterServer | SL-017, SL-018 | None | No | Ended with exit code 3 |
-| T1218.011 | 1. Rundll32 execute JavaScript Remote Payload With GetObject | SL-016, SL-018 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
-| T1218.011 | 2. Rundll32 execute VBscript command | SL-016, SL-018 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
-| T1218.011 | 3. Rundll32 execute VBscript command using Ordinal number | SL-016, SL-018 | None | Not run | Did not start: blocked, most likely by Microsoft Defender |
+| T1218.011 | 1. Rundll32 execute JavaScript Remote Payload With GetObject | SL-016, SL-018 | None | Not run | Blocked, most likely by Microsoft Defender |
+| T1218.011 | 2. Rundll32 execute VBscript command | SL-016, SL-018 | None | Not run | Blocked, most likely by Microsoft Defender |
+| T1218.011 | 3. Rundll32 execute VBscript command using Ordinal number | SL-016, SL-018 | None | Not run | Blocked, most likely by Microsoft Defender |
 | T1218.011 | 4. Rundll32 advpack.dll Execution | SL-016, SL-018 | None | No |  |
 | T1218.011 | 5. Rundll32 ieadvpack.dll Execution | SL-016, SL-018 | None | No |  |
 | T1218.011 | 6. Rundll32 syssetup.dll Execution | SL-016, SL-018 | None | No | Ended with exit code -1 |

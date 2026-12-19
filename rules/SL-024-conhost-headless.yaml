@@ -1,0 +1,17 @@
+id: SL-024
+title: Program hidden with conhost
+description: >
+  With --headless, the Windows console host runs a program without any window. Attackers use it so
+  that the user sees nothing.
+techniques: [T1564.003]
+severity: high
+event_type: process
+detection:
+  selection:
+    name: [conhost.exe, cmd.exe, powershell.exe, pwsh.exe]
+    cmdline|contains|all: [conhost, '--headless']
+  terminal:
+    # Terminal programs start their shells this way, and always pass these.
+    cmdline|contains: ['--signal', '--server']
+  condition: selection and not terminal
+false_positives: Scheduled scripts that should not show a window.

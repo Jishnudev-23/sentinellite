@@ -1,0 +1,46 @@
+id: SL-021
+title: Windows tool used to run other code
+description: >
+  Some signed Windows programs can start any program or library they are given. Attackers use them
+  so that the malicious part hides behind a trusted name.
+techniques: [T1218, T1218.011]
+severity: medium
+event_type: process
+detection:
+  rundll32:
+    name: rundll32.exe
+  runs_a_program:
+    cmdline|contains:
+      - 'advpack.dll,launchinfsection'
+      - 'syssetup.dll,setupinfobjectinstallaction'
+      - 'setupapi.dll,installhinfsection'
+      - 'url.dll,openurl'
+      - 'url.dll,fileprotocolhandler'
+      - 'ieframe.dll,openurl'
+      - 'shdocvw.dll,openurl'
+      - 'shell32.dll,shellexec_rundll'
+      - 'pcwutl.dll,launchapplication'
+      - 'zipfldr.dll,routethecall'
+      - 'desk.cpl,installscreensaver'
+      - 'dfshim.dll,shopenverbapplication'
+  control_panel:
+    cmdline|contains: control_rundll
+    cmdline|endswith: ['.dll', '.dll"']
+  by_number:
+    # Calling a function by its number hides what it does. 61 is the Run window of Windows.
+    cmdline|contains: ['.dll,#', '.dll #', '.dll",#', '.dll" #']
+  run_window:
+    cmdline|contains: 'shell32.dll,#61'
+  rare_tool:
+    name:
+      - microsoft.workflow.compiler.exe
+      - infdefaultinstall.exe
+      - register-cimprovider.exe
+      - mavinject.exe
+  browser_launcher:
+    name: [msedge.exe, chrome.exe, brave.exe]
+    cmdline|contains: ['--gpu-launcher=', '--renderer-cmd-prefix=', '--utility-cmd-prefix=']
+  condition: >
+    (rundll32 and (runs_a_program or control_panel or (by_number and not run_window)))
+    or rare_tool or browser_launcher
+false_positives: Old driver and printer installers, and developers testing a browser.

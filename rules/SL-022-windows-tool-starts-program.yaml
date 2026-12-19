@@ -1,0 +1,26 @@
+id: SL-022
+title: Program started by a Windows tool that rarely starts any
+description: >
+  Tools such as regsvr32 and mshta only register libraries or show small pages. If one starts a
+  program, the file it was given probably did that.
+techniques: [T1218, T1218.005, T1218.010]
+severity: medium
+event_type: process
+detection:
+  parent:
+    parent_name:
+      - regsvr32.exe
+      - mshta.exe
+      - cmstp.exe
+      - installutil.exe
+      - regasm.exe
+      - regsvcs.exe
+      - odbcconf.exe
+      - provlaunch.exe
+      - wlrmdr.exe
+      - register-cimprovider.exe
+  expected:
+    # The 64-bit regsvr32 starts the 32-bit one for 32-bit files.
+    name: [conhost.exe, werfault.exe, regsvr32.exe]
+  condition: parent and not expected
+false_positives: Device setup in companies, which uses provisioning packages.

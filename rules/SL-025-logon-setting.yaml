@@ -1,0 +1,13 @@
+id: SL-025
+title: Windows logon or startup setting changed
+description: >
+  A few registry values decide what Windows starts at boot and logon, such as the Winlogon shell.
+  They almost never change in normal use.
+techniques: [T1547.001, T1547.004]
+severity: high
+event_type: persistence
+detection:
+  selection:
+    mechanism: logon_setting
+  condition: selection
+false_positives: Kiosk setup, disk tools that run at the next boot, and moving the Startup folder.

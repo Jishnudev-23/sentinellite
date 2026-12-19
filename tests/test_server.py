@@ -313,7 +313,7 @@ def test_alerts_can_be_filtered_and_paged(client, admin, host_key):
 
 def test_rules_are_listed(admin):
     rules = admin.get("/rules").json()
-    assert len(rules) == 20
+    assert len(rules) == 25
     assert rules[0]["id"] == "SL-001"
 
 

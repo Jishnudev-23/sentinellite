@@ -18,5 +18,8 @@ detection:
       - invoke-restmethod
       - 'iwr '
       - 'irm '
+      - serverxmlhttp
+      - msxml2.xmlhttp
+      - winhttprequest
   condition: powershell and download
 false_positives: Installing software with a documented one-line command, and developer scripts.

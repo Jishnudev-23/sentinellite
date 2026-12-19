@@ -25,7 +25,7 @@ the dashboard open on the server computer.
 | 1:15 | VM: create the disguised file below. Dashboard: the alert, then the quarantine | "This file claims to be a PDF but is a program. It was quarantined automatically, with its hash in the evidence log." |
 | 1:40 | Hosts page: click Isolate. VM: `netsh advfirewall firewall show rule name="SentinelLite isolation"` lists the block rules, and the host stays online in the dashboard | "Isolation cuts the VM off from everything except the server." |
 | 2:00 | Click Release. The same command finds no rules | "And it can be undone." |
-| 2:10 | ATT&CK page, then [coverage](coverage.md) | "Coverage across 20 rules was measured with Atomic Red Team." |
+| 2:10 | ATT&CK page, then [coverage](coverage.md) | "Coverage across 25 rules was measured with Atomic Red Team." |
 | 2:30 | End | "Everything runs in dry run by default. Code and results are on GitHub." |
 
 ## Commands for the VM

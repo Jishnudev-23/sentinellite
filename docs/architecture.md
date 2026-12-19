@@ -51,7 +51,7 @@ them through `agent/response.py`, which checks each target and only simulates un
   second store is needed.
 - **The agent sends with Python's own HTTP client** over one lasting connection. It needs no extra
   dependency, and the agent does not keep reporting its own traffic.
-- **Own small rule language instead of full Sigma.** It covers what the 20 rules need, checks every
+- **Own small rule language instead of full Sigma.** It covers what the rules need, checks every
   field name when loading, and leaves out regular expressions, which attackers could abuse to
   stall the server. Importing Sigma rules is a stretch goal.
 - **Plain JavaScript instead of React.** Three pages do not need a framework, and there is no build

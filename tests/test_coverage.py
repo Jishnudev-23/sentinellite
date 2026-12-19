@@ -24,6 +24,7 @@ def hidden_powershell(when):
     data = data_for(
         "process",
         name="powershell.exe",
+        exe_path="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
         cmdline="powershell.exe -WindowStyle Hidden -Command Start-Sleep 1",
     )
     event = new_event("process", "lab", "0.8.0", data)
@@ -101,7 +102,7 @@ def test_report_from_a_lab_run(client, admin):
     report = coverage.build(lambda path: admin.get(path).json(), None, attacks, normal)
     assert "| Techniques detected by at least one test | 1 of 2 |" in report
     assert "| Tests detected by an expected rule | 1 of 2 |" in report
-    assert "| T1564.003 | 1. test 1 | SL-006 | SL-006 | Yes |" in report
+    assert "| T1564.003 | 1. test 1 | SL-006, SL-024 | SL-006 | Yes |" in report
     assert "| T1490 | 1. test 1 | SL-020 | None | No |" in report
     assert "| False positives in 1.0 hours of normal use | 1 |" in report
     assert "| SL-006 | PowerShell with a hidden window | 1 |" in report
@@ -172,4 +173,4 @@ def test_blocked_tests_do_not_count_and_errors_are_noted(tmp_path: Path) -> None
     first, second, third = attacks["tests"]
     assert first["ran"] and first["note"] == ""
     assert second["ran"] and second["note"] == "Ended with exit code 6"
-    assert not third["ran"] and third["note"].startswith("Did not start")
+    assert not third["ran"] and third["note"].startswith("Blocked")

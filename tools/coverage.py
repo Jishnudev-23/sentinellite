@@ -270,9 +270,9 @@ def exit_codes(path: Path | None) -> list[tuple[datetime, str, str, str]]:
 
 
 def annotate(attacks: dict, codes: list[tuple[datetime, str, str, str]]) -> None:
-    """Say which tests never started, and which ended with an error.
+    """Say which tests were blocked, and which ended with an error.
 
-    Only the first kind is left out of the detection rate: nothing happened that a rule could see.
+    Only the first kind is left out of the detection rate: antivirus stopped it before its work.
     A test that ended with an error may still have done part of its work, so it counts.
     """
     for test in attacks["tests"]:
@@ -280,7 +280,7 @@ def annotate(attacks: dict, codes: list[tuple[datetime, str, str, str]]) -> None
             continue
         if (test.get("note") or "").startswith("Error:"):
             test["ran"] = False
-            test["note"] = "Did not start: blocked, most likely by Microsoft Defender"
+            test["note"] = "Blocked, most likely by Microsoft Defender"
             continue
         start, end = parse_time(test["start"]), parse_time(test["end"])
         for when, technique, number, code in codes:

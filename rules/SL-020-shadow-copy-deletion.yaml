@@ -1,22 +1,46 @@
 id: SL-020
 title: Backups or recovery disabled
-description: Ransomware deletes shadow copies and turns off recovery so that files cannot be restored.
+description: >
+  Ransomware removes shadow copies and backups first, so that files cannot be restored. The tools
+  end quickly, so the shell command that starts them is checked as well.
 techniques: [T1490]
 severity: critical
 event_type: process
 detection:
   vssadmin:
-    name: vssadmin.exe
+    name: [vssadmin.exe, cmd.exe, powershell.exe, pwsh.exe]
+    cmdline|contains|all: [vssadmin]
     cmdline|contains: [delete, 'resize shadowstorage']
   wmic:
-    name: wmic.exe
-    cmdline|contains|all: [shadowcopy, delete]
+    name: [wmic.exe, cmd.exe, powershell.exe, pwsh.exe]
+    cmdline|contains|all: [wmic, shadowcopy, delete]
+  wmi_in_powershell:
+    name: [powershell.exe, pwsh.exe]
+    cmdline|contains|all: [win32_shadowcopy]
+    cmdline|contains: [delete, remove-wmiobject, remove-ciminstance]
   wbadmin:
-    name: wbadmin.exe
-    cmdline|contains: delete
+    name: [wbadmin.exe, cmd.exe, powershell.exe, pwsh.exe]
+    cmdline|contains|all: ['wbadmin', 'delete']
   bcdedit:
-    name: bcdedit.exe
+    name: [bcdedit.exe, cmd.exe, powershell.exe, pwsh.exe]
+    cmdline|contains|all: [bcdedit]
     cmdline|contains: ['recoveryenabled no', ignoreallfailures]
-  condition: vssadmin or wmic or wbadmin or bcdedit
+  system_restore:
+    name: [reg.exe, cmd.exe, powershell.exe, pwsh.exe]
+    cmdline|contains|all: ['windows nt\systemrestore', add]
+    cmdline|contains: [disableconfig, disablesr]
+  system_restore_task:
+    name: [schtasks.exe, cmd.exe, powershell.exe, pwsh.exe]
+    cmdline|contains|all: ['systemrestore\sr', /disable]
+  shadow_copy_service:
+    name: [sc.exe, cmd.exe, powershell.exe, pwsh.exe]
+    cmdline|contains: ['sdset vss ', 'config vss start= disabled', 'delete vss']
+  backup_files:
+    name: cmd.exe
+    cmdline|contains|all: ['del ', '/s', '/q']
+    cmdline|contains: ['*.bkf', '*.wbcat', '*.vhd']
+  condition: >
+    vssadmin or wmic or wmi_in_powershell or wbadmin or bcdedit or system_restore
+    or system_restore_task or shadow_copy_service or backup_files
+false_positives: Backup software and administrators managing disk space.
 response: kill_process
-false_positives: Administrators freeing disk space.

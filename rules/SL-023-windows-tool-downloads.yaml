@@ -1,0 +1,32 @@
+id: SL-023
+title: Windows tool used to download a file
+description: >
+  Attackers fetch files with programs that are already on the computer, because a new download tool
+  would stand out.
+techniques: [T1105]
+severity: medium
+event_type: process
+detection:
+  bits:
+    name: bitsadmin.exe
+    cmdline|contains: [/transfer, /addfile]
+  unusual_tool:
+    name: [certreq.exe, imewdbld.exe, desktopimgdownldr.exe, mpcmdrun.exe, hh.exe, presentationhost.exe]
+    cmdline|contains: ['http://', 'https://']
+  finger:
+    name: finger.exe
+  connection_manager:
+    name: cmdl32.exe
+    cmdline|contains|all: [/vpn, /lan]
+  curl:
+    name: curl.exe
+    cmdline|contains: ['http://', 'https://']
+  program_or_script:
+    # Not .exe, because the command usually contains "curl.exe".
+    cmdline|contains: ['.dll', '.ps1', '.hta', '.vbs', '.bat', '.scr', '.msi']
+  saved_as_program:
+    cmdline|endswith: ['.exe', '.exe"']
+  condition: >
+    bits or unusual_tool or finger or connection_manager
+    or (curl and (program_or_script or saved_as_program))
+false_positives: Old update scripts, and developers who use curl.

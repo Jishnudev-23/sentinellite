@@ -4,8 +4,8 @@ A small endpoint detection and response (EDR) system for learning: an agent that
 computer, a server that scores what it sees, a live dashboard, and response actions. **Run attack
 simulations and response actions only in an isolated lab VM you own.**
 
-**Status:** Phase 8 of 8. Everything is built and tested; a first lab run detected 9 of 15 tested techniques. Better rules and the demo video are still to be done. The agent records new processes, network connections, file changes
-and autostart entries, and sends them signed to a server. The server checks them against 20
+**Status:** Phase 8 of 8. Everything is built and tested; a first lab run detected 9 of 15 tested techniques. The rules were improved since; a second lab run and the demo video are still to be done. The agent records new processes, network connections, file changes
+and autostart entries, and sends them signed to a server. The server checks them against 25
 detection rules mapped to MITRE ATT&CK and a per-host anomaly model, and shows alerts live. The
 agent can end processes, quarantine files and isolate its host, but only simulates this (`dry_run`)
 unless enabled in its config. Lab results are in [detection coverage](docs/coverage.md).

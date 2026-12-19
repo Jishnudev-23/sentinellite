@@ -4,7 +4,7 @@
 
 SentinelLite is a small endpoint detection and response system for Windows, built as a learning
 project and tested in an isolated lab. An agent records process starts, network connections, file
-changes and autostart entries. A server checks them against 20 detection rules mapped to MITRE
+changes and autostart entries. A server checks them against 25 detection rules mapped to MITRE
 ATT&CK and a per-host anomaly model, shows alerts live in a dashboard, and can send response
 actions back: end a process, quarantine a file, or isolate the host. Responses only simulate unless
 enabled. Detection is measured with Atomic Red Team; see [detection coverage](coverage.md).
@@ -34,7 +34,7 @@ enabled. Detection is measured with Atomic Red Team; see [detection coverage](co
 - **Small, pinned dependencies.** No React, no scikit-learn. Windows Smart App Control blocked
   scikit-learn's compiled files, so the Isolation Forest is about 220 lines of Python.
 - **One phase at a time**, each with tests, docs and a manual check before moving on. The project
-  has about 470 test cases, run on Windows and Linux with Python 3.11 and 3.13, plus an end-to-end test
+  has about 540 test cases, run on Windows and Linux with Python 3.11 and 3.13, plus an end-to-end test
   against the Docker image.
 
 ## Security
@@ -60,7 +60,7 @@ First run, on 19 December 2026, with the rules as they were first written:
 | Tests detected by an expected rule | 33 of 127 (26%) |
 | Alerts in 1 hour of normal use | 0 |
 | Agent: average CPU, peak memory | 2.2% of 2 cores, 56 MB |
-| Event latency, median and 95th percentile | 1.2 s, 7.7 s |
+| Event latency, median and 95th percentile | 1.3 s, 7.7 s |
 
 Why tests were missed:
 
@@ -69,14 +69,27 @@ Why tests were missed:
   only the one that mattered, such as `certutil -decode`.
 - **The rule is too narrow.** The rundll32 rule caught none of the tests that use built-in DLLs, such as
   `rundll32 url.dll,FileProtocolHandler`. The shadow copy rule does not know the PowerShell way.
-- **Nothing looks there.** The agent does not watch the Winlogon keys, or `C:\`, where one
+- **Nothing looks there.** The agent did not watch the Winlogon keys, or `C:\`, where one
   ransomware test writes its files.
 - **The lab has no internet**, so tests that download their next stage stop after the first step.
 
 Three kinds of false alarm showed up outside the hour of normal use: Microsoft Defender and
 Microsoft Office updating their own scheduled tasks, and Edge adding a Run key. One quiet hour is too
-short to call the false positive rate zero. Microsoft Defender was on, and probably blocked the 18 tests
-that did not start; they are left out of the rate.
+short to call the false positive rate zero. Microsoft Defender was on, and blocked 18 more tests,
+most likely; they are left out of the rate.
+
+Then the rules were improved, and checked by replaying the recorded events with `tools/replay.py`:
+
+| Measure | First rules | Improved rules, replayed |
+|---|---|---|
+| Techniques detected by at least one test | 9 of 15 | 13 of 15 |
+| Tests detected by an expected rule | 33 of 127 (26%) | 67 of 127 (53%) |
+| Alerts in 1 hour of normal use | 0 | 0 |
+
+**The second column is not an independent result.** The rules were improved with the same recordings
+that measure them, so expect less against other attacks. They describe how a tool is abused and
+name no file or command that is special to Atomic Red Team. The agent also watches the Winlogon values
+and similar settings now, which a replay cannot show; that needs a new lab run.
 
 ## What was learned
 

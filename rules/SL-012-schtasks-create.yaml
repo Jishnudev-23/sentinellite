@@ -1,12 +1,19 @@
 id: SL-012
 title: Scheduled task created from the command line
-description: Most software creates tasks without schtasks.exe. Scripts and attackers use it.
+description: >
+  Attackers often use schtasks to survive a restart. Changing what an existing task runs counts
+  too, but turning a task on or off does not.
 techniques: [T1053.005]
 severity: medium
 event_type: process
 detection:
-  selection:
+  schtasks:
     name: schtasks.exe
-    cmdline|contains: [/create, -create, /change, -change]
-  condition: selection
-false_positives: Installers and administrator scripts.
+  create:
+    cmdline|contains: [/create, -create]
+  change:
+    cmdline|contains: [/change, -change]
+  new_program:
+    cmdline|contains: [' /tr ', ' -tr ']
+  condition: schtasks and (create or (change and new_program))
+false_positives: Installers and administration scripts.
