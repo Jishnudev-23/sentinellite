@@ -144,6 +144,23 @@ function Find-AtomicModule {
     }
 }
 
+# Runs a test, or its cleanup, in a PowerShell of its own. Atomic Red Team has a time limit too, but
+# then it waits until every process of the test is gone. One that does not end would block the run.
+# Returns a note if something went wrong.
+function Invoke-AtomicStep([string] $Module, $Common, [int] $LimitSeconds, [string] $Options) {
+    $quote = { "'" + ($args[0] -replace "'", "''") + "'" }
+    $command = 'try {{ Import-Module {0}; Invoke-AtomicTest {1} -TestNumbers {2} -PathToAtomicsFolder {3} {4} }} catch {{ Write-Warning $_; exit 9 }}; exit 0' -f (
+        (& $quote $Module), $Common.AtomicTechnique, $Common.TestNumbers, (& $quote $Common.PathToAtomicsFolder), $Options)
+    $process = Start-Process powershell.exe -ArgumentList "-NoProfile -Command $command" -NoNewWindow -PassThru
+    $null = $process.Handle  # Without this, ExitCode stays empty.
+    if (-not $process.WaitForExit($LimitSeconds * 1000)) {
+        cmd.exe /c "taskkill /PID $($process.Id) /T /F >nul 2>&1"
+        return "Stopped after $LimitSeconds seconds"
+    }
+    if ($process.ExitCode -ne 0) { return 'Error: Atomic Red Team could not run this step' }
+    return ''
+}
+
 if (-not $IsWindows -and $PSVersionTable.PSEdition -eq 'Core') { throw 'Run this on Windows.' }
 if (-not (Get-AgentProcess)) {
     Write-Warning 'No SentinelLite agent is running. Start it first, or nothing will be detected.'
@@ -175,7 +192,8 @@ if (-not (Test-VirtualMachine)) {
     throw 'This computer does not look like a virtual machine, so nothing was run.'
 }
 # Not inside a function: the types that the module defines would be gone when it returns.
-Import-Module (Find-AtomicModule) -Global
+$module = Find-AtomicModule
+Import-Module $module -Global
 if (-not $Techniques) { $Techniques = Get-RuleTechnique }
 # "powershell -File" passes T1564.003,T1490 as one text.
 $Techniques = @($Techniques -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -222,7 +240,9 @@ foreach ($item in $plan) {
             continue
         }
         $start = [DateTime]::UtcNow
-        Invoke-AtomicTest @common -TimeoutSeconds $TimeoutSeconds | Out-Host
+        # Atomic Red Team's own limit comes first, because it also saves what the test printed.
+        $note = Invoke-AtomicStep $module $common ($TimeoutSeconds + 60) "-TimeoutSeconds $TimeoutSeconds"
+        if ($note) { Write-Warning $note }
     } catch {
         $start = if ($start) { $start } else { [DateTime]::UtcNow }
         $note = "Error: $($_.Exception.Message)"
@@ -231,7 +251,8 @@ foreach ($item in $plan) {
     Start-Sleep -Seconds $SettleSeconds
     $end = [DateTime]::UtcNow
     $samples += Get-AgentSample
-    try { Invoke-AtomicTest @common -Cleanup | Out-Host } catch { Write-Warning "Cleanup failed: $($_.Exception.Message)" }
+    $cleanupNote = Invoke-AtomicStep $module $common ($TimeoutSeconds + 60) '-Cleanup'
+    if ($cleanupNote) { Write-Warning "Cleanup: $cleanupNote" }
     Start-Sleep -Seconds $CleanupSeconds
     $tests += [ordered]@{
         technique = $item.Technique; number = $item.Number; name = $item.Name

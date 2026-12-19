@@ -55,6 +55,9 @@ have, such as Office, is not run, and the report says what was missing. Add `-Ge
 may download what some tests need. Tests that download something fail on a host-only network, but
 still run their command, so a rule can detect them.
 
+A test that is still running after three minutes is stopped together with everything it started, and
+the report says so. Keep the computer plugged in and awake: if it sleeps, the VM pauses.
+
 Both modes save a file in `validation\results\` (ignored by git), and update it as they go. If the
 VM crashes, the results up to then are kept.
 
