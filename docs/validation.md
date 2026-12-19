@@ -97,6 +97,15 @@ python -m tools.replay --database lab.db --host Windows --attacks validation\res
 It prints the detection rate, the missed tests, and the alerts outside the tests. It cannot show what
 the agent never recorded, so confirm a change with a real run.
 
+**Repair the VM after T1547.004, or revert it.** The cleanup of tests 4 and 5 deletes the `Shell` and
+`Userinit` values that Windows itself needs at logon. In the VM, as administrator:
+
+```powershell
+$key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+Set-ItemProperty $key Shell 'explorer.exe'
+Set-ItemProperty $key Userinit 'C:\Windows\system32\userinit.exe,'
+```
+
 If the server refused events, for example because it was older than the agent, copy the agent's
 `logs\events.jsonl` as well and add `--agent-log` with its path. `--out docs\coverage.md` writes the
 full report, which says that it is from a replay.

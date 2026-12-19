@@ -94,14 +94,19 @@ What these numbers do and do not show:
   alerts. By mistake the server still ran the first rules, which detected 32 of the 131 tests. It
   also refused 11 events of the new type, which were still in the agent's own log.
   `tools/replay.py` puts both together and runs the same detection code as the server.
+- **The new logon rule was also checked live**, with the updated server and the five tests of
+  T1547.004. It raised an alert for three. One test changes a setting that the agent does not watch.
+  The other was caught in the second run but not this time, and the reason is not known.
 - **It is not an independent result.** The recordings are new, but the rules were improved on these same
   Atomic Red Team tests, so expect less against other attacks. The rules describe how a tool is
   abused and name no file or command that is special to Atomic Red Team.
 - **Results vary between runs.** Of the tests that ran both times, the improved rules caught 5 only in
-  the first and 11 only in the second. The agent saw a
-  short-lived process in one run and missed it in the other, and the new settings added some.
+  the first and 11 only in the second. The agent saw a short-lived process in one run and missed it
+  in the other, and the new settings added some.
 - **The improved rules raise no alert in the recorded hour of normal use**, but that hour is from the
   agent before it watched the new settings.
+- **Latency depends on two clocks.** The VM's clock was several seconds off at times. In the second
+  run no event arrived before its own time; its median was 1.1 s and its 95th percentile 2.1 s.
 
 Still missed are T1204.002, whose tests need internet access, and T1486, where the test only writes
 a note file in a place the agent does not watch.
