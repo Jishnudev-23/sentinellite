@@ -97,4 +97,8 @@ python -m tools.replay --database lab.db --host Windows --attacks validation\res
 It prints the detection rate, the missed tests, and the alerts outside the tests. It cannot show what
 the agent never recorded, so confirm a change with a real run.
 
+If the server refused events, for example because it was older than the agent, copy the agent's
+`logs\events.jsonl` as well and add `--agent-log` with its path. `--out docs\coverage.md` writes the
+full report, which says that it is from a replay.
+
 Add notes to misses, for example why a rule did not fire, then revert the VM to its snapshot.

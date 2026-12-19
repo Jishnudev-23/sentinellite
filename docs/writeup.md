@@ -49,8 +49,8 @@ is signed but not encrypted.
 
 `validation/Invoke-Validation.ps1` runs every Windows test of Atomic Red Team for the covered
 techniques in a VM, one at a time, and records normal use to count false positives.
-`tools/coverage.py` then matches the alerts to each test's time window. Every test is listed in
-[detection coverage](coverage.md).
+`tools/coverage.py` then matches the alerts to each test's time window. Every test of the second
+run is listed in [detection coverage](coverage.md).
 
 First run, on 19 December 2026, with the rules as they were first written:
 
@@ -78,18 +78,33 @@ Microsoft Office updating their own scheduled tasks, and Edge adding a Run key. 
 short to call the false positive rate zero. Microsoft Defender was on, and blocked 18 more tests,
 most likely; they are left out of the rate.
 
-Then the rules were improved, and checked by replaying the recorded events with `tools/replay.py`:
+Then the rules were improved, the agent learned to watch the Winlogon values and similar settings, and
+all tests ran again on the same day:
 
-| Measure | First rules | Improved rules, replayed |
+| Measure | First run, first rules | Second run, improved rules |
 |---|---|---|
-| Techniques detected by at least one test | 9 of 15 | 13 of 15 |
-| Tests detected by an expected rule | 33 of 127 (26%) | 67 of 127 (53%) |
-| Alerts in 1 hour of normal use | 0 | 0 |
+| Techniques detected by at least one test | 9 of 15 | 14 of 16 |
+| Tests detected by an expected rule | 33 of 127 (26%) | 76 of 131 (58%) |
+| The same, without the added technique T1547.004 | 33 of 127 (26%) | 72 of 126 (57%) |
+| Agent: average CPU, peak memory | 2.2% of 2 cores, 56 MB | 1.9% of 2 cores, 56 MB |
 
-**The second column is not an independent result.** The rules were improved with the same recordings
-that measure them, so expect less against other attacks. They describe how a tool is abused and
-name no file or command that is special to Atomic Red Team. The agent also watches the Winlogon values
-and similar settings now, which a replay cannot show; that needs a new lab run.
+What these numbers do and do not show:
+
+- **The second column is from a replay of the events recorded in the second run**, not from live
+  alerts. By mistake the server still ran the first rules, which detected 32 of the 131 tests. It
+  also refused 11 events of the new type, which were still in the agent's own log.
+  `tools/replay.py` puts both together and runs the same detection code as the server.
+- **It is not an independent result.** The recordings are new, but the rules were improved on these same
+  Atomic Red Team tests, so expect less against other attacks. The rules describe how a tool is
+  abused and name no file or command that is special to Atomic Red Team.
+- **Results vary between runs.** Of the tests that ran both times, the improved rules caught 5 only in
+  the first and 11 only in the second. The agent saw a
+  short-lived process in one run and missed it in the other, and the new settings added some.
+- **The improved rules raise no alert in the recorded hour of normal use**, but that hour is from the
+  agent before it watched the new settings.
+
+Still missed are T1204.002, whose tests need internet access, and T1486, where the test only writes
+a note file in a place the agent does not watch.
 
 ## What was learned
 

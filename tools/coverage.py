@@ -142,6 +142,7 @@ def render(
     false_positives: Counter | None,
     titles: dict[str, str],
     metrics: dict[str, Any],
+    note: str = "",
 ) -> str:
     lines = [
         "# Detection Coverage",
@@ -155,6 +156,8 @@ def render(
             f"Attack run on `{attacks['host']}` from {attacks['start']} to {attacks['end']}.",
             "",
         ]
+        if note:
+            lines += [note, ""]
     else:
         lines += [
             "**No lab results yet.** The tables show what is covered and what is to be tested.",
